@@ -301,11 +301,9 @@ export function montarBancaAutomatica(params: {
   const diaPorUid = new Map<string, string>();
   for (const r of params.regrasDia ?? []) diaPorUid.set(r.avaliadorUid, r.dia);
   // Chave "dia#horario#uid" -> sala em que essa pessoa está nesse horário
-  // (2026-11-27, pedido explícito do usuário — achou um caso real: "a Mari"
-  // tinha prioridade de sala 1, mas numa geração ficou na sala 2 num
-  // horário e sala 1 no horário SEGUINTE — sem tempo nenhum de trocar de
-  // sala entre uma banca e outra). Usado só pra quem tem `salaPorUid` —
-  // ver `temConflitoDeBufferDeSala` abaixo.
+  // (2026-11-27/28, achados reais — ver `temConflitoDeBufferDeSala` abaixo).
+  // Gravado pra TODO MUNDO (orientador + os 2 avaliadores de cada banca),
+  // não só quem tem `salaPorUid`.
   const salaDaPessoaPorSlot = new Map<string, number>();
   // Chave "dia#sala" — quantas bancas essa sala já tem nesse dia (o teto
   // de verdade, POR sala, não somado entre salas).
@@ -354,16 +352,19 @@ export function montarBancaAutomatica(params: {
     return diasValidosPorOrientador(a.orientadorUid) - diasValidosPorOrientador(b.orientadorUid);
   });
 
-  // Alguma das `pessoas` (orientador + os 2 escolhidos) tem prioridade de
-  // sala E já está marcada no horário vizinho (±1, mesmo dia) numa sala
-  // DIFERENTE da que está sendo testada agora? (2026-11-27) Só considera
-  // quem tem `salaPorUid` — pra quem não tem prioridade de sala nenhuma,
-  // trocar de sala entre horários sempre foi normal, isso aqui só evita
-  // ZERO tempo de troca especificamente pra quem a gente já pediu pra
-  // manter numa sala fixa.
+  // Alguma das `pessoas` (orientador + os 2 escolhidos) já está marcada no
+  // horário vizinho (±1, mesmo dia) numa sala DIFERENTE da que está sendo
+  // testada agora? (2026-11-27, achado real: "a Mari" tinha prioridade de
+  // sala; 2026-11-28, achado real de novo — "a Amanda Bufalo" NÃO tinha
+  // prioridade de sala nenhuma e caiu no MESMO problema: sala 1 num
+  // horário, sala 2 no horário seguinte, zero tempo de trocar. O problema é
+  // físico, não é só de quem pediu prioridade — ninguém teleporta entre
+  // salas, então essa checagem vale pra QUALQUER pessoa, com ou sem
+  // `salaPorUid`. Preferência, não regra dura: `tentarComBufferDeSala`
+  // tenta sem essa exigência se não achar nada respeitando ela, então
+  // nunca deixa um trabalho sem banca só por causa disso.
   function temConflitoDeBufferDeSala(dia: string, horario: number, sala: number, pessoas: string[]): boolean {
     for (const uid of pessoas) {
-      if (!salaPorUid.has(uid)) continue;
       for (const vizinho of [horario - 1, horario + 1]) {
         if (vizinho < 0) continue;
         const salaVizinha = salaDaPessoaPorSlot.get(`${dia}#${vizinho}#${uid}`);
