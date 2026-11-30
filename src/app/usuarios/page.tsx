@@ -212,7 +212,19 @@ export default function UsuariosPage() {
 
   const usuariosFiltrados = useMemo(() => {
     return usuarios.filter((u) => {
-      const bateFiltro = !temBusca || filtro === "todos" || u.papel === filtro;
+      // "professor" com extra em papeisAvaliacao (2026-11-27, achado real —
+      // Paulo Roberto, cadastrado como professor com avaliador/orientador
+      // extra) não batia aqui quando tinha busca ativa: comparava só
+      // `u.papel === filtro`, igual a uma pessoa SEM busca já filtra certo
+      // (useUsuariosPorPapelCombinavel, em src/lib/data/usuarios.ts, já
+      // soma papel primário + papeisAvaliacao) — mas aqui em cima, com
+      // busca digitada, a lista vem de outro lugar (busca por nome em toda
+      // a coleção) e esse filtro client-side não considerava papeisAvaliacao.
+      const bateFiltro =
+        filtro === "todos" ||
+        u.papel === filtro ||
+        (PAPEIS_COMBINAVEIS.includes(filtro as Papel) &&
+          !!u.papeisAvaliacao?.includes(filtro as PapelAvaliacao));
       const bateVinculo =
         filtro !== "aluno" ||
         filtroVinculo === "todos" ||
@@ -225,7 +237,7 @@ export default function UsuariosPage() {
         (u.atribuicoesEventos ?? []).some((a) => a.eventoId === filtroEvento);
       return bateFiltro && bateVinculo && bateCurso && bateEvento;
     });
-  }, [usuarios, temBusca, filtro, filtroVinculo, filtroCurso, filtroEvento]);
+  }, [usuarios, filtro, filtroVinculo, filtroCurso, filtroEvento]);
 
   // Total na categoria selecionada (2026-11-05, pedido explícito do usuário
   // — "não quero ficar contando, coloque uma legenda"). refinandoAluno e
