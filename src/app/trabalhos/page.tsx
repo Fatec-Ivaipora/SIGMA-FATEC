@@ -517,6 +517,21 @@ function TrabalhosTCCView({
 
   const contagem = (e: EtapaTCC) => todasAsLinhas.filter((l) => etapaDaLinha(l) === e).length;
 
+  // Contagem por filtro avaliado/não avaliado (2026-11-30, pedido explícito
+  // do usuário) — sempre sobre a aba Avaliação inteira (ignora a busca por
+  // texto, igual a contagem das abas acima já faz).
+  const linhasDaAvaliacao = useMemo(
+    () => todasAsLinhas.filter((l) => etapaDaLinha(l) === "avaliacao"),
+    [todasAsLinhas],
+  );
+  const contagemAvaliados = linhasDaAvaliacao.filter((l) => (l.avaliacao?.notas.length ?? 0) === 3).length;
+  const contagemFiltroAvaliacao = (f: "todos" | "avaliados" | "nao_avaliados") =>
+    f === "todos"
+      ? linhasDaAvaliacao.length
+      : f === "avaliados"
+        ? contagemAvaliados
+        : linhasDaAvaliacao.length - contagemAvaliados;
+
   const exibidos = useMemo(() => {
     const termo = busca.trim().toLowerCase();
     return todasAsLinhas
@@ -578,7 +593,7 @@ function TrabalhosTCCView({
         </div>
       </div>
 
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+      <div className="mt-6 flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-2 rounded-xl border border-fatec-line bg-white px-4 py-2.5 sm:w-72">
           <Search className="h-4 w-4 flex-none text-fatec-muted" strokeWidth={1.75} />
           <input
@@ -607,7 +622,7 @@ function TrabalhosTCCView({
                     : "text-fatec-muted hover:text-fatec-navy-900"
                 }`}
               >
-                {f.label}
+                {f.label} ({contagemFiltroAvaliacao(f.valor)})
               </button>
             ))}
           </div>
@@ -616,8 +631,8 @@ function TrabalhosTCCView({
           <button
             type="button"
             onClick={handleEnviarParaResultado}
+            className="ml-auto inline-flex items-center gap-1.5 rounded-xl bg-fatec-orange-500 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-fatec-orange-600 disabled:cursor-not-allowed disabled:bg-fatec-navy-100 disabled:text-fatec-muted"
             disabled={selecionadosTCC.size === 0 || enviandoResultado}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-fatec-orange-500 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-fatec-orange-600 disabled:cursor-not-allowed disabled:bg-fatec-navy-100 disabled:text-fatec-muted"
           >
             {enviandoResultado ? "Enviando..." : "Enviar para resultado"}
             {selecionadosTCC.size > 0 && ` (${selecionadosTCC.size})`}
