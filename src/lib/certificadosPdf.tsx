@@ -723,44 +723,6 @@ const estiloDeclaracao = StyleSheet.create({
   },
 });
 
-// Overrides só pra versão horizontal de PaginaDeclaracao (2026-11-28) — A4
-// paisagem tem MENOS altura que retrato (595 x 842), então as margens
-// generosas pensadas pra retrato (pra uma página de 842pt de altura)
-// precisam encolher, senão o conteúdo não cabe nos 595pt e o React-PDF
-// cresce a página além do A4 de verdade (confirmado renderizando: sem
-// isso, a altura real ficava em 660pt, maior que o A4 paisagem). Width/
-// height explícitos (2026-11-28) pelo mesmo motivo de estiloApresentacao.
-// page — sem eles, o React-PDF encolhe/cresce a página pro tamanho do
-// conteúdo em vez de manter A4 paisagem (841.89 x 595.28pt) de verdade.
-// Nunca aplicado em estiloDeclaracao.page direto — PaginaCertificadoBancaTCC
-// reaproveita esse mesmo style em retrato, sem precisar disso.
-const estiloDeclaracaoHorizontal = StyleSheet.create({
-  page: {
-    width: 841.89,
-    height: 595.28,
-    paddingTop: 30,
-    paddingBottom: 24,
-  },
-  cabecalho: {
-    marginBottom: 40,
-  },
-  titulo: {
-    marginBottom: 28,
-  },
-  corpo: {
-    marginBottom: 28,
-  },
-  fechamento: {
-    marginBottom: 50,
-  },
-  data: {
-    marginBottom: 30,
-  },
-  assinaturas: {
-    marginBottom: 34,
-  },
-});
-
 export type DadosDeclaracao = {
   nome: string;
   papel: "avaliador" | "moderador" | "orientador" | "coorientador" | "monitor" | "participante" | "aluno";
@@ -803,81 +765,49 @@ function PaginaDeclaracao({
   cargaHoraria,
   assinantes,
   dataAssinatura,
-  logoCabecalhoId,
   registroNumero,
 }: DadosDeclaracao) {
-  const logoDoEvento = logoCabecalhoId ? LOGO_CABECALHO[logoCabecalhoId] : undefined;
+  // Mesmo "papel" (modelo visual) do certificado de apresentação (2026-11-28,
+  // pedido explícito do usuário — "tem que ser no mesmo papel de
+  // apresentação só que participação"): reaproveita estiloApresentacao
+  // inteiro (fundo, layout, assinaturas) em vez de ter um visual próprio —
+  // só o texto muda (sem título de trabalho, com carga horária). Por isso
+  // `logoCabecalhoId`/cabeçalho de credenciamento somem daqui: o certificado
+  // de apresentação também nunca teve essa opção, é só o fundo ilustrado.
   return (
-      // Horizontal (2026-11-28, pedido explícito do usuário — "a
-      // declaração de participação é também no papel horizontal igual o
-      // de apresentação") — igual estiloApresentacao.page (ver
-      // CertificadoGrupoApresentacaoPDF acima), só que sem precisar travar
-      // width/height explícitos: esse template não tem imagem de fundo
-      // full-bleed, é só conteúdo em fluxo normal, então o React-PDF já
-      // acerta as dimensões do A4 paisagem sozinho.
-      <Page
-        size="A4"
-        orientation="landscape"
-        style={[estiloDeclaracao.page, estiloDeclaracaoHorizontal.page]}
-      >
-        <View style={[estiloDeclaracao.cabecalho, estiloDeclaracaoHorizontal.cabecalho]}>
-          {logoDoEvento ? (
-            <Image src={logoDoEvento} style={estiloDeclaracao.logoCabecalho} />
-          ) : (
-            <Image src={LOGO_PADRAO} style={estiloDeclaracao.logoCabecalhoPadrao} />
-          )}
-          <Text style={estiloDeclaracao.textoCredenciamento}>
-            Mantida pela União de Ensino Superior do Vale do Ivaí Ltda -
-            UNESVI{"\n"}
-            Credenciamento EaD - Portaria n° 874 de 28 de novembro de 2025
-            {"\n"}
-            Recredenciamento - Portaria n° 878 de 28 de novembro de 2025
+      <Page size="A4" orientation="landscape" style={estiloApresentacao.page}>
+        <Image fixed src={FUNDO_APRESENTACAO} style={estiloApresentacao.fundo} />
+        <View style={estiloApresentacao.conteudo}>
+          <Text style={estiloApresentacao.rotulo}>Declaramos que</Text>
+          <Text style={estiloApresentacao.nomes}>{nome.toUpperCase()}</Text>
+          <Text style={estiloApresentacao.corpo}>
+            participou na qualidade de{" "}
+            <Text style={estiloApresentacao.negrito}>{PAPEL_TEXTO[papel]}</Text> na{" "}
+            <Text style={estiloApresentacao.negrito}>{eventoNome}</Text>, da
+            Faculdade de Tecnologia do Vale do Ivaí – FATEC. O evento foi{" "}
+            {formatarPeriodoRealizacao(dataRealizacao, dataRealizacaoFim)}, com
+            carga horária de {String(cargaHoraria).padStart(2, "0")} horas.
           </Text>
+          <Text style={estiloApresentacao.data}>
+            Ivaiporã, {formatarDataExtenso(dataAssinatura)}.
+          </Text>
+          <View style={estiloApresentacao.assinaturas}>
+            {assinantes.map((a) => (
+              <BlocoAssinatura
+                key={a.id}
+                imagem={IMAGEM_POR_ASSINANTE[a.id]}
+                nome={a.nome}
+                cargo={a.cargo}
+                estilos={estiloApresentacao}
+              />
+            ))}
+          </View>
         </View>
-
-        <Text style={[estiloDeclaracao.titulo, estiloDeclaracaoHorizontal.titulo]}>DECLARAÇÃO</Text>
-
-        <Text style={[estiloDeclaracao.corpo, estiloDeclaracaoHorizontal.corpo]}>
-          Declaramos para os devidos fins que{" "}
-          <Text style={estiloDeclaracao.negrito}>{nome.toUpperCase()}</Text>, participou na
-          qualidade de{" "}
-          <Text style={estiloDeclaracao.negrito}>{PAPEL_TEXTO[papel]}</Text>{" "}
-          na <Text style={estiloDeclaracao.negrito}>{eventoNome}</Text>, da
-          Faculdade de Tecnologia do Vale do Ivaí – FATEC. O evento foi{" "}
-          {formatarPeriodoRealizacao(dataRealizacao, dataRealizacaoFim)}, com
-          carga horária de {String(cargaHoraria).padStart(2, "0")} horas.
-        </Text>
-
-        <Text style={[estiloDeclaracao.fechamento, estiloDeclaracaoHorizontal.fechamento]}>
-          Por ser expressão da verdade, firmamos a presente.
-        </Text>
-
-        <Text style={[estiloDeclaracao.data, estiloDeclaracaoHorizontal.data]}>
-          Ivaiporã, {formatarDataExtenso(dataAssinatura)}
-        </Text>
-
         {registroNumero !== undefined && (
-          <Text style={estiloDeclaracao.registro}>
+          <Text fixed style={estiloApresentacao.registro}>
             REGISTRO SOB O N° {registroNumero}, LIVRO N° 01
           </Text>
         )}
-
-        <View style={[estiloDeclaracao.assinaturas, estiloDeclaracaoHorizontal.assinaturas]}>
-          {assinantes.map((a) => (
-            <BlocoAssinatura
-              key={a.id}
-              imagem={IMAGEM_POR_ASSINANTE[a.id]}
-              nome={a.nome}
-              cargo={a.cargo}
-              estilos={estiloDeclaracao}
-            />
-          ))}
-        </View>
-
-        <Text style={estiloDeclaracao.rodape}>
-          Avenida Brasil, 45 - Fone (43) 3472-0201 - CEP 86870-000 - Ivaiporã
-          /Paraná{"\n"}www.fatecivaipora.com.br
-        </Text>
       </Page>
   );
 }
