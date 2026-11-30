@@ -1190,6 +1190,13 @@ function EnsalamentoBancaView({
     });
   }
 
+  // "Editar" virou modal (2026-11-30, pedido explícito do usuário — "agora
+  // com o título e a hora, quando clico em editar fica muito ruim, acho
+  // que o editar pode abrir um modal bem estruturado e organizado") — era
+  // tudo inline na própria linha, muito apertado depois que título/horário
+  // entraram na linha de exibição.
+  const trabalhoEditando = trabalhos.find((t) => t.id === editandoId);
+
   return (
     <div className="flex flex-col gap-6">
       <section className="rounded-2xl border border-fatec-line bg-white p-5">
@@ -1387,111 +1394,6 @@ function EnsalamentoBancaView({
               )}
             </div>
 
-            {editandoId === t.id ? (
-              <div className="flex flex-col items-end gap-1.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <select
-                    value={edicaoDia}
-                    onChange={(e) => mudarDiaEdicao(t, e.target.value)}
-                    className="rounded-lg border border-fatec-line bg-white px-2 py-1.5 text-xs outline-none focus:border-fatec-sky-600"
-                  >
-                    {dias.map((d) => {
-                      const indisponivel = t.orientadorUid && !diasPorUid.get(t.orientadorUid)?.has(d);
-                      const noLimite =
-                        capacidadeTotalDia != null && (bancasPorDiaAtual.get(d) ?? 0) >= capacidadeTotalDia;
-                      return (
-                        <option key={d} value={d}>
-                          {new Date(`${d}T00:00:00`).toLocaleDateString("pt-BR")}
-                          {indisponivel ? " — orientador(a) indisponível" : ""}
-                          {noLimite ? " — já no limite de bancas" : ""}
-                        </option>
-                      );
-                    })}
-                  </select>
-                  {[
-                    [edicaoAvaliador1, setEdicaoAvaliador1] as const,
-                    [edicaoAvaliador2, setEdicaoAvaliador2] as const,
-                  ].map(([valor, setValor], i) => {
-                    // Só gente disponível NESSE dia aparece pra escolher
-                    // (2026-11-17, pedido explícito do usuário) — sem
-                    // isso dava pra "salvar" um avaliador que nunca marcou
-                    // esse dia como disponível, sem aviso nenhum. Suplente
-                    // (2026-11-27) é exceção de propósito — fica de fora
-                    // do calendário normal de disponibilidade, o ponto
-                    // dele é cobrir um buraco de última hora.
-                    const outroEscolhido = i === 0 ? edicaoAvaliador2 : edicaoAvaliador1;
-                    const disponiveisNesseDia = disponibilidades.filter(
-                      (d) =>
-                        d.uid !== t.orientadorUid &&
-                        d.uid !== outroEscolhido &&
-                        d.dias.includes(edicaoDia),
-                    );
-                    const suplentesCandidatos = suplentes.filter(
-                      (s) =>
-                        s.uid !== t.orientadorUid &&
-                        s.uid !== outroEscolhido &&
-                        !disponiveisNesseDia.some((d) => d.uid === s.uid),
-                    );
-                    const candidatos: CandidatoAvaliadorEdicao[] = [
-                      ...disponiveisNesseDia.map((d) => ({
-                        uid: d.uid,
-                        nome: d.nome,
-                        suplente: suplentes.some((s) => s.uid === d.uid),
-                      })),
-                      ...suplentesCandidatos.map((s) => ({ uid: s.uid, nome: s.nome, suplente: true })),
-                    ];
-                    const nomeSelecionado =
-                      candidatos.find((c) => c.uid === valor)?.nome ??
-                      t.bancaAvaliadores?.find((a) => a.uid === valor)?.nome ??
-                      valor;
-                    return (
-                      <BuscaAvaliadorEdicao
-                        key={i}
-                        candidatos={candidatos}
-                        valorUid={valor}
-                        nomeSelecionado={nomeSelecionado}
-                        onSelecionar={(c) => setValor(c.uid)}
-                        onLimpar={() => setValor("")}
-                        placeholder={`Avaliador ${i + 1}...`}
-                      />
-                    );
-                  })}
-                  <button
-                    type="button"
-                    onClick={() => salvarEdicao(t)}
-                    className="rounded-lg bg-fatec-orange-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-fatec-orange-600"
-                  >
-                    Salvar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setEditandoId(null)}
-                    className="rounded-lg border border-fatec-line px-3 py-1.5 text-xs font-semibold text-fatec-navy-900 hover:bg-fatec-navy-50"
-                  >
-                    Cancelar
-                  </button>
-                </div>
-                {t.orientadorUid && !diasPorUid.get(t.orientadorUid)?.has(edicaoDia) && (
-                  <p className="text-xs font-medium text-amber-700">
-                    ⚠ {t.nomeOrientador ?? "O orientador(a)"} não marcou disponibilidade nesse
-                    dia — só continue se já combinou isso fora do sistema.
-                  </p>
-                )}
-                {capacidadeTotalDia != null && (bancasPorDiaAtual.get(edicaoDia) ?? 0) >= capacidadeTotalDia && (
-                  <p className="text-xs font-medium text-amber-700">
-                    ⚠ Esse dia já tem {bancasPorDiaAtual.get(edicaoDia)} banca(s) marcada(s), na
-                    capacidade total do dia ({maxBancasPorDia}/sala × {numeroSalas} sala(s) ={" "}
-                    {capacidadeTotalDia}) — só continue se os professores topam um horário a mais.
-                  </p>
-                )}
-                {(!edicaoAvaliador1 || !edicaoAvaliador2) && (
-                  <p className="text-xs text-fatec-muted">
-                    A busca acha quem marcou disponibilidade nesse dia (mude o dia acima se
-                    faltar opção) ou qualquer suplente do evento, independente do dia.
-                  </p>
-                )}
-              </div>
-            ) : (
               <div className="flex flex-none items-center gap-3">
                 {t.bancaData ? (
                   <div className="flex flex-col items-end gap-1">
@@ -1531,7 +1433,6 @@ function EnsalamentoBancaView({
                   Editar
                 </button>
               </div>
-            )}
           </div>
         ))}
         {trabalhos.length === 0 && (
@@ -1540,6 +1441,147 @@ function EnsalamentoBancaView({
           </p>
         )}
       </div>
+
+      <Modal
+        open={!!editandoId}
+        onClose={() => setEditandoId(null)}
+        title="Editar banca"
+      >
+        {trabalhoEditando && (
+          <div className="flex flex-col gap-4">
+            <div className="rounded-xl border border-fatec-line bg-fatec-navy-50/40 p-3">
+              <p className="text-sm font-medium text-fatec-navy-900">
+                {[trabalhoEditando.alunoNome, ...(trabalhoEditando.participantesNomes ?? [])]
+                  .filter(Boolean)
+                  .join(", ")}
+              </p>
+              <p className="mt-0.5 text-xs text-fatec-muted">
+                Orientador(a): {trabalhoEditando.nomeOrientador ?? "—"}
+              </p>
+              {trabalhoEditando.titulo && (
+                <p className="mt-0.5 text-xs text-fatec-muted">
+                  {tituloExibicao(trabalhoEditando.titulo)}
+                </p>
+              )}
+            </div>
+
+            <label className="flex flex-col gap-1.5">
+              <span className="text-xs font-medium text-fatec-navy-900">Dia</span>
+              <select
+                value={edicaoDia}
+                onChange={(e) => mudarDiaEdicao(trabalhoEditando, e.target.value)}
+                className="rounded-lg border border-fatec-line bg-white px-3 py-2 text-sm outline-none focus:border-fatec-sky-600"
+              >
+                {dias.map((d) => {
+                  const indisponivel =
+                    trabalhoEditando.orientadorUid &&
+                    !diasPorUid.get(trabalhoEditando.orientadorUid)?.has(d);
+                  const noLimite =
+                    capacidadeTotalDia != null &&
+                    (bancasPorDiaAtual.get(d) ?? 0) >= capacidadeTotalDia;
+                  return (
+                    <option key={d} value={d}>
+                      {new Date(`${d}T00:00:00`).toLocaleDateString("pt-BR")}
+                      {indisponivel ? " — orientador(a) indisponível" : ""}
+                      {noLimite ? " — já no limite de bancas" : ""}
+                    </option>
+                  );
+                })}
+              </select>
+            </label>
+
+            {[
+              [edicaoAvaliador1, setEdicaoAvaliador1, "Avaliador 1"] as const,
+              [edicaoAvaliador2, setEdicaoAvaliador2, "Avaliador 2"] as const,
+            ].map(([valor, setValor, rotulo], i) => {
+              // Só gente disponível NESSE dia aparece pra escolher
+              // (2026-11-17, pedido explícito do usuário) — sem isso dava
+              // pra "salvar" um avaliador que nunca marcou esse dia como
+              // disponível, sem aviso nenhum. Suplente (2026-11-27) é
+              // exceção de propósito — fica de fora do calendário normal
+              // de disponibilidade, o ponto dele é cobrir um buraco de
+              // última hora.
+              const outroEscolhido = i === 0 ? edicaoAvaliador2 : edicaoAvaliador1;
+              const disponiveisNesseDia = disponibilidades.filter(
+                (d) =>
+                  d.uid !== trabalhoEditando.orientadorUid &&
+                  d.uid !== outroEscolhido &&
+                  d.dias.includes(edicaoDia),
+              );
+              const suplentesCandidatos = suplentes.filter(
+                (s) =>
+                  s.uid !== trabalhoEditando.orientadorUid &&
+                  s.uid !== outroEscolhido &&
+                  !disponiveisNesseDia.some((d) => d.uid === s.uid),
+              );
+              const candidatos: CandidatoAvaliadorEdicao[] = [
+                ...disponiveisNesseDia.map((d) => ({
+                  uid: d.uid,
+                  nome: d.nome,
+                  suplente: suplentes.some((s) => s.uid === d.uid),
+                })),
+                ...suplentesCandidatos.map((s) => ({ uid: s.uid, nome: s.nome, suplente: true })),
+              ];
+              const nomeSelecionado =
+                candidatos.find((c) => c.uid === valor)?.nome ??
+                trabalhoEditando.bancaAvaliadores?.find((a) => a.uid === valor)?.nome ??
+                valor;
+              return (
+                <label key={i} className="flex flex-col gap-1.5">
+                  <span className="text-xs font-medium text-fatec-navy-900">{rotulo}</span>
+                  <BuscaAvaliadorEdicao
+                    candidatos={candidatos}
+                    valorUid={valor}
+                    nomeSelecionado={nomeSelecionado}
+                    onSelecionar={(c) => setValor(c.uid)}
+                    onLimpar={() => setValor("")}
+                    placeholder={`${rotulo}...`}
+                  />
+                </label>
+              );
+            })}
+
+            {trabalhoEditando.orientadorUid &&
+              !diasPorUid.get(trabalhoEditando.orientadorUid)?.has(edicaoDia) && (
+                <p className="text-xs font-medium text-amber-700">
+                  ⚠ {trabalhoEditando.nomeOrientador ?? "O orientador(a)"} não marcou
+                  disponibilidade nesse dia — só continue se já combinou isso fora do sistema.
+                </p>
+              )}
+            {capacidadeTotalDia != null &&
+              (bancasPorDiaAtual.get(edicaoDia) ?? 0) >= capacidadeTotalDia && (
+                <p className="text-xs font-medium text-amber-700">
+                  ⚠ Esse dia já tem {bancasPorDiaAtual.get(edicaoDia)} banca(s) marcada(s), na
+                  capacidade total do dia ({maxBancasPorDia}/sala × {numeroSalas} sala(s) ={" "}
+                  {capacidadeTotalDia}) — só continue se os professores topam um horário a mais.
+                </p>
+              )}
+            {(!edicaoAvaliador1 || !edicaoAvaliador2) && (
+              <p className="text-xs text-fatec-muted">
+                A busca acha quem marcou disponibilidade nesse dia (mude o dia acima se faltar
+                opção) ou qualquer suplente do evento, independente do dia.
+              </p>
+            )}
+
+            <div className="flex items-center justify-end gap-2 border-t border-fatec-line pt-4">
+              <button
+                type="button"
+                onClick={() => setEditandoId(null)}
+                className="rounded-xl border border-fatec-line px-4 py-2 text-sm font-semibold text-fatec-navy-900 hover:bg-fatec-navy-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => salvarEdicao(trabalhoEditando)}
+                className="rounded-xl bg-fatec-orange-500 px-4 py-2 text-sm font-semibold text-white hover:bg-fatec-orange-600"
+              >
+                Salvar
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       <Modal
         open={confirmando}
