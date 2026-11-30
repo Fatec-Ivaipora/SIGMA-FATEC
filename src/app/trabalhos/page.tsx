@@ -468,7 +468,7 @@ function BadgeNotasBanca({
 
   return (
     <span className="group relative inline-block">
-      <span className={completo ? undefined : "font-semibold text-red-600"}>
+      <span className={completo ? "font-semibold text-emerald-600" : "font-semibold text-red-600"}>
         {feitos}/{total} notas lançadas
       </span>
       {roster.length > 0 && (
@@ -690,7 +690,11 @@ function TrabalhosTCCView({
         )}
       </div>
 
-      <div className="mt-6 flex flex-col divide-y divide-fatec-line overflow-hidden rounded-xl border border-fatec-line bg-white">
+      {/* overflow-hidden tirado de propósito (2026-11-30, achado real — o
+          tooltip de BadgeNotasBanca abre pra cima e ficava cortado pela
+          borda arredondada da primeira linha); cantos continuam
+          arredondados pelo rounded-xl mesmo sem o clip. */}
+      <div className="mt-6 flex flex-col divide-y divide-fatec-line rounded-xl border border-fatec-line bg-white">
         {exibidos.map((linha) => {
           const { trabalho: t, alunoUid, alunoNome, avaliacao } = linha;
           const notasCompletas = (avaliacao?.notas.length ?? 0) === 3;
