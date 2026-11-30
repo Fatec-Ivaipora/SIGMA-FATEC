@@ -25,7 +25,11 @@ import { useEventos } from "@/lib/data/eventos";
 import { useTrabalhos } from "@/lib/data/trabalhos";
 import { useInscritosDoEvento, diasConfirmadosCount } from "@/lib/data/inscricoes";
 import { useMonitoresDoEvento } from "@/lib/data/monitores";
-import { baixarCertificado, baixarRelatorioCargoEvento } from "@/lib/baixarCertificado";
+import {
+  baixarCertificado,
+  baixarCertificadoApresentacaoGrupo,
+  baixarRelatorioCargoEvento,
+} from "@/lib/baixarCertificado";
 import {
   useDeclaracoesAgrupadas,
   criarCategoriaDeclaracao,
@@ -196,7 +200,12 @@ function EmitirCertificado({
           { label: "Liberado pela organização", ok: !!t.certificadoLiberado },
           ...(temTaxa ? [{ label: "Pagamento", ok: !!pagouAluno }] : []),
         ],
-        gerar: () => baixarCertificado(user, { papel: "aluno", trabalhoId: t.id }),
+        // Em GRUPO (2026-11-28, achado real — "o de apresentação que
+        // aparece em todos tá errado": chamava baixarCertificado({papel:
+        // "aluno"}), que desde 2026-11-13 virou o certificado de
+        // PARTICIPAÇÃO individual, sem título/grupo nenhum — ver
+        // /api/certificados/apresentacao-grupo).
+        gerar: () => baixarCertificadoApresentacaoGrupo(user, t.id),
       });
 
       if (t.nomeOrientador) {

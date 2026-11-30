@@ -315,6 +315,32 @@ export async function baixarPodioPorArea(
   return { ok: true };
 }
 
+/** Certificado de apresentação EM GRUPO, pra admin/organização emitir em
+ * "Declarações → Emitir certificado" (2026-11-28, achado real do usuário —
+ * ver comentário completo em /api/certificados/apresentacao-grupo). Nome de
+ * cada autor + orientador + título, modelo horizontal — diferente de
+ * `baixarCertificado({papel:"aluno",...})`, que desde 2026-11-13 é o
+ * certificado de PARTICIPAÇÃO individual (sem grupo/título), de
+ * autoatendimento do próprio aluno. */
+export async function baixarCertificadoApresentacaoGrupo(
+  user: User,
+  trabalhoId: string,
+): Promise<{ ok: true } | { ok: false; erro: string }> {
+  const idToken = await user.getIdToken();
+  const res = await fetch(`/api/certificados/apresentacao-grupo?trabalhoId=${encodeURIComponent(trabalhoId)}`, {
+    headers: { Authorization: `Bearer ${idToken}` },
+  });
+  if (!res.ok) {
+    const corpo = await res.json().catch(() => null);
+    return { ok: false, erro: corpo?.erro ?? "Não foi possível gerar o certificado." };
+  }
+  const blob = await res.blob();
+  const nomeArquivo =
+    res.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1] ?? "apresentacao.pdf";
+  dispararDownload(blob, nomeArquivo);
+  return { ok: true };
+}
+
 /** Certificado de banca de TCC (2026-11-16) — ver /api/certificados/banca-tcc. */
 export async function baixarCertificadoBancaTCC(
   user: User,
