@@ -461,6 +461,14 @@ function TrabalhosTCCView({
 }) {
   const [etapa, setEtapa] = useState<EtapaTCC>("inscricao");
   const [busca, setBusca] = useState("");
+  // Filtro avaliado/não avaliado (2026-11-30, pedido explícito do usuário —
+  // "facilitar" achar quem ainda falta avaliar) — só faz sentido na aba
+  // Avaliação (Inscrição/Resultado não têm essa distinção). "Avaliado" =
+  // já tem as 3 notas (mesmo critério de notasCompletas abaixo, usado pra
+  // liberar o checkbox de "Enviar para resultado").
+  const [filtroAvaliacao, setFiltroAvaliacao] = useState<"todos" | "avaliados" | "nao_avaliados">(
+    "todos",
+  );
   const [baixandoId, setBaixandoId] = useState<string | null>(null);
   const [erroBaixar, setErroBaixar] = useState<string | null>(null);
   // Envio em lote pra Resultado (2026-11-24, pedido explícito do usuário —
@@ -513,6 +521,11 @@ function TrabalhosTCCView({
     const termo = busca.trim().toLowerCase();
     return todasAsLinhas
       .filter((l) => etapaDaLinha(l) === etapa)
+      .filter((l) => {
+        if (etapa !== "avaliacao" || filtroAvaliacao === "todos") return true;
+        const avaliado = (l.avaliacao?.notas.length ?? 0) === 3;
+        return filtroAvaliacao === "avaliados" ? avaliado : !avaliado;
+      })
       .filter(
         (l) =>
           !termo ||
@@ -521,7 +534,7 @@ function TrabalhosTCCView({
           (l.trabalho.nomeOrientador ?? "").toLowerCase().includes(termo),
       )
       .sort((a, b) => momentoEnvio(b.trabalho) - momentoEnvio(a.trabalho));
-  }, [todasAsLinhas, etapa, busca]);
+  }, [todasAsLinhas, etapa, busca, filtroAvaliacao]);
 
   return (
     <div className="flex-1 px-6 py-8 md:px-10">
@@ -536,6 +549,7 @@ function TrabalhosTCCView({
                 onClick={() => {
                   setEtapa(e.key);
                   setSelecionadosTCC(new Set());
+                  setFiltroAvaliacao("todos");
                 }}
                 style={{
                   clipPath:
@@ -574,6 +588,30 @@ function TrabalhosTCCView({
             className="min-w-0 flex-1 bg-transparent text-sm text-fatec-ink placeholder:text-fatec-muted/70 outline-none"
           />
         </div>
+        {etapa === "avaliacao" && (
+          <div className="flex gap-1 rounded-xl bg-fatec-navy-50 p-1">
+            {(
+              [
+                { valor: "todos" as const, label: "Todos" },
+                { valor: "nao_avaliados" as const, label: "Não avaliados" },
+                { valor: "avaliados" as const, label: "Avaliados" },
+              ]
+            ).map((f) => (
+              <button
+                key={f.valor}
+                type="button"
+                onClick={() => setFiltroAvaliacao(f.valor)}
+                className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors ${
+                  filtroAvaliacao === f.valor
+                    ? "bg-white text-fatec-navy-900 shadow-sm"
+                    : "text-fatec-muted hover:text-fatec-navy-900"
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        )}
         {etapa === "avaliacao" && (
           <button
             type="button"
