@@ -723,6 +723,44 @@ const estiloDeclaracao = StyleSheet.create({
   },
 });
 
+// Overrides só pra versão horizontal de PaginaDeclaracao (2026-11-28) — A4
+// paisagem tem MENOS altura que retrato (595 x 842), então as margens
+// generosas pensadas pra retrato (pra uma página de 842pt de altura)
+// precisam encolher, senão o conteúdo não cabe nos 595pt e o React-PDF
+// cresce a página além do A4 de verdade (confirmado renderizando: sem
+// isso, a altura real ficava em 660pt, maior que o A4 paisagem). Width/
+// height explícitos (2026-11-28) pelo mesmo motivo de estiloApresentacao.
+// page — sem eles, o React-PDF encolhe/cresce a página pro tamanho do
+// conteúdo em vez de manter A4 paisagem (841.89 x 595.28pt) de verdade.
+// Nunca aplicado em estiloDeclaracao.page direto — PaginaCertificadoBancaTCC
+// reaproveita esse mesmo style em retrato, sem precisar disso.
+const estiloDeclaracaoHorizontal = StyleSheet.create({
+  page: {
+    width: 841.89,
+    height: 595.28,
+    paddingTop: 30,
+    paddingBottom: 24,
+  },
+  cabecalho: {
+    marginBottom: 40,
+  },
+  titulo: {
+    marginBottom: 28,
+  },
+  corpo: {
+    marginBottom: 28,
+  },
+  fechamento: {
+    marginBottom: 50,
+  },
+  data: {
+    marginBottom: 30,
+  },
+  assinaturas: {
+    marginBottom: 34,
+  },
+});
+
 export type DadosDeclaracao = {
   nome: string;
   papel: "avaliador" | "moderador" | "orientador" | "coorientador" | "monitor" | "participante" | "aluno";
@@ -770,8 +808,19 @@ function PaginaDeclaracao({
 }: DadosDeclaracao) {
   const logoDoEvento = logoCabecalhoId ? LOGO_CABECALHO[logoCabecalhoId] : undefined;
   return (
-      <Page size="A4" wrap={false} style={estiloDeclaracao.page}>
-        <View style={estiloDeclaracao.cabecalho}>
+      // Horizontal (2026-11-28, pedido explícito do usuário — "a
+      // declaração de participação é também no papel horizontal igual o
+      // de apresentação") — igual estiloApresentacao.page (ver
+      // CertificadoGrupoApresentacaoPDF acima), só que sem precisar travar
+      // width/height explícitos: esse template não tem imagem de fundo
+      // full-bleed, é só conteúdo em fluxo normal, então o React-PDF já
+      // acerta as dimensões do A4 paisagem sozinho.
+      <Page
+        size="A4"
+        orientation="landscape"
+        style={[estiloDeclaracao.page, estiloDeclaracaoHorizontal.page]}
+      >
+        <View style={[estiloDeclaracao.cabecalho, estiloDeclaracaoHorizontal.cabecalho]}>
           {logoDoEvento ? (
             <Image src={logoDoEvento} style={estiloDeclaracao.logoCabecalho} />
           ) : (
@@ -786,9 +835,9 @@ function PaginaDeclaracao({
           </Text>
         </View>
 
-        <Text style={estiloDeclaracao.titulo}>DECLARAÇÃO</Text>
+        <Text style={[estiloDeclaracao.titulo, estiloDeclaracaoHorizontal.titulo]}>DECLARAÇÃO</Text>
 
-        <Text style={estiloDeclaracao.corpo}>
+        <Text style={[estiloDeclaracao.corpo, estiloDeclaracaoHorizontal.corpo]}>
           Declaramos para os devidos fins que{" "}
           <Text style={estiloDeclaracao.negrito}>{nome.toUpperCase()}</Text>, participou na
           qualidade de{" "}
@@ -799,11 +848,11 @@ function PaginaDeclaracao({
           carga horária de {String(cargaHoraria).padStart(2, "0")} horas.
         </Text>
 
-        <Text style={estiloDeclaracao.fechamento}>
+        <Text style={[estiloDeclaracao.fechamento, estiloDeclaracaoHorizontal.fechamento]}>
           Por ser expressão da verdade, firmamos a presente.
         </Text>
 
-        <Text style={estiloDeclaracao.data}>
+        <Text style={[estiloDeclaracao.data, estiloDeclaracaoHorizontal.data]}>
           Ivaiporã, {formatarDataExtenso(dataAssinatura)}
         </Text>
 
@@ -813,7 +862,7 @@ function PaginaDeclaracao({
           </Text>
         )}
 
-        <View style={estiloDeclaracao.assinaturas}>
+        <View style={[estiloDeclaracao.assinaturas, estiloDeclaracaoHorizontal.assinaturas]}>
           {assinantes.map((a) => (
             <BlocoAssinatura
               key={a.id}
