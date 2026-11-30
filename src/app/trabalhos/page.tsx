@@ -20,6 +20,7 @@ import {
   Loader2,
   Megaphone,
   Download,
+  File,
 } from "lucide-react";
 import type { User } from "firebase/auth";
 import { serverTimestamp, writeBatch, doc, updateDoc, deleteField } from "firebase/firestore";
@@ -2047,6 +2048,90 @@ export default function TrabalhosAdminPage() {
   }
 
   if (carregando || !perfil) return null;
+
+  // Nenhum evento selecionado (2026-11-28, pedido explícito do usuário —
+  // achado real: ao entrar na tela, "todos" ficava selecionado por padrão e
+  // já mostrava Avaliação/Revisão/as demais etapas com os trabalhos de
+  // TODOS os eventos misturados, como se alguém tivesse escolhido um
+  // evento de verdade — confuso). Agora "todos" nunca mostra trabalho
+  // nenhum, só esse aviso — a pessoa precisa escolher um evento específico
+  // (ativo ou, com "Ver encerrados" ligado, encerrado) pra ver algo.
+  if (eventoId === "todos") {
+    return (
+      <main className="flex flex-1 flex-col md:flex-row">
+        <Sidebar
+          navItems={NAV_ADMIN}
+          activeHref="/trabalhos"
+          userName={perfil.nome}
+          userRoleLabel={perfil.papel === "admin" ? "Admin" : "Organização"}
+          userInitials={(perfil.nome || "?").slice(0, 2).toUpperCase()}
+        />
+
+        <div className="flex flex-1 flex-col overflow-x-hidden md:h-screen md:overflow-y-auto">
+          <header className="flex flex-col gap-4 border-b border-fatec-line bg-white px-6 py-5 md:flex-row md:items-center md:justify-between md:px-10">
+            <div>
+              <h1 className="text-xl font-bold tracking-[-0.01em] text-fatec-navy-900">
+                Trabalhos
+              </h1>
+              <p className="text-sm text-fatec-muted">
+                Escolha um evento pra ver os trabalhos inscritos.
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-2 md:flex-row md:items-center">
+              {podeVerEncerrados && (
+                <button
+                  type="button"
+                  onClick={alternarEncerrados}
+                  className={`rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors ${
+                    mostrarEncerrados
+                      ? "bg-fatec-navy-900 text-white hover:bg-fatec-navy-800"
+                      : "border border-fatec-line bg-white text-fatec-navy-900 hover:bg-fatec-navy-50"
+                  }`}
+                >
+                  {mostrarEncerrados ? "Ocultar encerrados" : "Ver encerrados"}
+                </button>
+              )}
+              <div className="relative">
+                <select
+                  value={eventoId}
+                  onChange={(e) => {
+                    setEventoId(e.target.value);
+                    setAreaFiltro("Todas as áreas");
+                  }}
+                  className="w-full appearance-none rounded-xl border border-fatec-line bg-white py-2.5 pl-4 pr-9 text-sm font-medium text-fatec-navy-900 outline-none focus:border-fatec-sky-600 md:w-64"
+                >
+                  <option value="todos">{todosLabel}</option>
+                  {eventosSelecionaveis.map((ev) => (
+                    <option key={ev.id} value={ev.id}>
+                      {ev.nome}
+                      {ev.encerrado ? " (encerrado)" : ""}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fatec-muted"
+                  strokeWidth={1.75}
+                />
+              </div>
+            </div>
+          </header>
+
+          <div className="flex flex-1 items-center justify-center px-6 py-16">
+            <div className="flex flex-col items-center gap-3 text-center">
+              <span className="flex h-16 w-16 items-center justify-center rounded-full bg-fatec-navy-50 text-fatec-navy-800">
+                <File className="h-7 w-7" strokeWidth={1.75} />
+              </span>
+              <p className="max-w-sm text-sm text-fatec-muted">
+                Selecione um evento ativo ou encerrado para ver os trabalhos
+                inscritos.
+              </p>
+            </div>
+          </div>
+        </div>
+      </main>
+    );
+  }
 
   // Evento TCC (2026-11-16) — etapas próprias (Inscrição/Avaliação/
   // Resultado), bem diferentes da pipeline de MAC abaixo. Mesmo espírito do
