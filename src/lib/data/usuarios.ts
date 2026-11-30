@@ -5,6 +5,7 @@ import {
   collection,
   doc,
   getCountFromServer,
+  getDoc,
   getDocs,
   limit,
   onSnapshot,
@@ -17,7 +18,7 @@ import {
   type QueryDocumentSnapshot,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
-import type { AtribuicaoEvento, Papel, PapelAvaliacao } from "@/lib/auth";
+import { PAPEIS_AVALIACAO, type AtribuicaoEvento, type Papel, type PapelAvaliacao, type PerfilUsuario } from "@/lib/auth";
 
 export type UsuarioRegistro = {
   uid: string;
@@ -413,5 +414,51 @@ export function atualizarPapeisAvaliacaoUsuario(
   return updateDoc(doc(db, "usuarios", uid), {
     papeisAvaliacao: Array.from(conjunto),
   });
+}
+
+/** 2 gatilhos automáticos num só (2026-11-28, pedido explícito do
+ * usuário — "quando colocou o suplente ele já faz parte do evento... ai
+ * colocou ele numa banca automaticamente, um novo gatilho, ele vira
+ * avaliador e aparece pra ele"): chamada sempre que alguém é de fato
+ * colocado numa banca (edição manual em ensalamento/page.tsx) — garante
+ * que essa pessoa (1) tem esse evento em atribuicoesEventos/
+ * eventosPermitidos e (2) tem `papel` na lista de papeisAvaliacao, mesmo
+ * que o papel PRINCIPAL dela seja o cargo neutro "professor". Não faz
+ * nada se ela já tiver os dois — evita escrita (e notificação) toda vez
+ * que alguém reabre a edição sem mudar nada. Best-effort: quem chama
+ * (ensalamento/page.tsx) envolve isso num try/catch, porque as
+ * firestore.rules só deixam ADMIN editar a conta de outra pessoa —
+ * organização editando a própria banca não trava por causa disso, só
+ * não dispara o gatilho. */
+export async function garantirCapacidadeAvaliacao(
+  uid: string,
+  eventoId: string,
+  papel: PapelAvaliacao,
+) {
+  const ref = doc(db, "usuarios", uid);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) return;
+  const dados = snap.data() as PerfilUsuario;
+
+  const atribuicoesAtuais = dados.atribuicoesEventos ?? [];
+  const jaTemEvento = atribuicoesAtuais.some((a) => a.eventoId === eventoId);
+
+  const papeisAtuais =
+    dados.papeisAvaliacao ??
+    (PAPEIS_AVALIACAO.includes(dados.papel as PapelAvaliacao) ? [dados.papel as PapelAvaliacao] : []);
+  const jaTemPapel = papeisAtuais.includes(papel);
+
+  if (jaTemEvento && jaTemPapel) return;
+
+  const atualizacao: Record<string, unknown> = {};
+  if (!jaTemEvento) {
+    const novasAtribuicoes = [...atribuicoesAtuais, { eventoId }];
+    atualizacao.atribuicoesEventos = novasAtribuicoes;
+    atualizacao.eventosPermitidos = novasAtribuicoes.map((a) => a.eventoId);
+  }
+  if (!jaTemPapel) {
+    atualizacao.papeisAvaliacao = [...papeisAtuais, papel];
+  }
+  await updateDoc(ref, atualizacao);
 }
 

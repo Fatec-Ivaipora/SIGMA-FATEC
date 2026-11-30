@@ -5,14 +5,17 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
   onSnapshot,
   query,
   serverTimestamp,
   setDoc,
+  updateDoc,
   where,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import type { AtribuicaoEvento } from "@/lib/auth";
 
 /** suplentesEvento/{eventoId}::{uid} (2026-11-27, pedido explícito do
  * usuário) — professor (avaliador/orientador/moderador) de sobreaviso pra
@@ -62,6 +65,27 @@ export async function adicionarSuplente(
     email: pessoa.email,
     criadoEm: serverTimestamp(),
   });
+  // Gatilho (2026-11-28, pedido explícito do usuário — "quando colocou o
+  // suplente ele já faz parte do evento") — marcar suplente passa a já
+  // atribuir o evento pra pessoa, mesmo sem nenhum cargo de avaliação
+  // ainda (esse vem só depois, ver garantirCapacidadeAvaliacao em
+  // src/lib/data/usuarios.ts, chamado quando ela é de fato colocada numa
+  // banca). Best-effort: organização não pode editar conta de outra
+  // pessoa (firestore.rules), então isso nunca trava marcar o suplente.
+  try {
+    const ref = doc(db, "usuarios", pessoa.uid);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return;
+    const atribuicoesAtuais = (snap.data().atribuicoesEventos ?? []) as AtribuicaoEvento[];
+    if (atribuicoesAtuais.some((a) => a.eventoId === eventoId)) return;
+    const novasAtribuicoes = [...atribuicoesAtuais, { eventoId }];
+    await updateDoc(ref, {
+      atribuicoesEventos: novasAtribuicoes,
+      eventosPermitidos: novasAtribuicoes.map((a) => a.eventoId),
+    });
+  } catch {
+    // Organização sem permissão de editar outra conta — segue sem essa parte.
+  }
 }
 
 export async function removerSuplente(eventoId: string, uid: string) {

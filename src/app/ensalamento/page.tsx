@@ -31,7 +31,7 @@ import { useRequireAuth } from "@/lib/useRequireAuth";
 import { useAuth } from "@/lib/auth";
 import { useEventos, type Evento } from "@/lib/data/eventos";
 import { useTrabalhos, type Trabalho, type TrabalhoStatus } from "@/lib/data/trabalhos";
-import { useUsuarios } from "@/lib/data/usuarios";
+import { useUsuarios, garantirCapacidadeAvaliacao } from "@/lib/data/usuarios";
 import { conflitoDeInteresse } from "@/lib/conflitoInteresse";
 import { useSalasCatalogo, criarSala, removerSala, type SalaEnsalamento } from "@/lib/data/salas";
 import {
@@ -954,12 +954,30 @@ function EnsalamentoBancaView({
   }
 
   async function salvarEdicao(t: Trabalho) {
-    const nomePorUid = new Map(disponibilidades.map((d) => [d.uid, d.nome]));
+    // Suplente também entra aqui (2026-11-28, achado real — salvar um
+    // suplente escolhido gravava o PRÓPRIO UID como nome, porque esse mapa
+    // só tinha gente de `disponibilidades`; suplente nunca precisa estar
+    // ali, ver `candidatos` acima, que já mistura os dois pra exibir).
+    const nomePorUid = new Map([
+      ...disponibilidades.map((d) => [d.uid, d.nome] as const),
+      ...suplentes.map((s) => [s.uid, s.nome] as const),
+    ]);
     const avaliadores = [edicaoAvaliador1, edicaoAvaliador2]
       .filter(Boolean)
       .filter((uid) => uid !== t.orientadorUid)
       .map((uid) => ({ uid, nome: nomePorUid.get(uid) ?? uid }));
     await moverBanca(t.id, edicaoDia, avaliadores);
+    // Gatilho (2026-11-28, pedido explícito do usuário) — quem for
+    // escolhido aqui (suplente ou não) já garante capacidade de avaliador
+    // + atribuição no evento, pra conseguir entrar em "Minhas bancas" e
+    // dar nota. Best-effort: organização não tem permissão de editar
+    // conta de outra pessoa (ver comentário em garantirCapacidadeAvaliacao),
+    // então isso nunca trava o salvar da banca em si.
+    await Promise.all(
+      avaliadores.map((a) =>
+        garantirCapacidadeAvaliacao(a.uid, evento.id, "avaliador").catch(() => {}),
+      ),
+    );
     setEditandoId(null);
   }
 
