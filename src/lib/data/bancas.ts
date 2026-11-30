@@ -710,10 +710,16 @@ export function moverBanca(
   data: string,
   avaliadores: { uid: string; nome: string }[],
 ) {
+  // NUNCA apagar sala/horário aqui (2026-11-30, achado real e grave — 4
+  // bancas de TCC ficaram sem sala/horário nenhum depois de só trocar um
+  // avaliador, porque essa função apagava os dois sempre, mesmo quando o
+  // dia nem mudava; a tela de edição nem tem campo pra escolher sala/
+  // horário de novo, então ficavam ausentes até alguém notar). A edição
+  // manual é pra trocar avaliador (e o dia, se precisar) mantendo a mesma
+  // sala/horário — quem quiser mudar de sala/horário de verdade já tem o
+  // "Gerar banca automaticamente" ou pode editar direto no Firestore.
   return updateDoc(doc(db, "trabalhos", trabalhoId), {
     bancaData: data,
-    bancaSala: deleteField(),
-    bancaHorarioIndex: deleteField(),
     bancaAvaliadores: avaliadores,
     bancaAvaliadoresUids: avaliadores.map((a) => a.uid),
     status: "tcc_banca_agendada",
