@@ -313,9 +313,17 @@ function MinhasBancasView({
   }
 
   const uid = user?.uid;
-  const minhasBancas = trabalhos.filter(
-    (t) => t.orientadorUid === uid || t.bancaAvaliadores?.some((a) => a.uid === uid),
-  );
+  // Por dia (2026-11-28, pedido explícito do usuário — "coloque os tccs em
+  // ordem por dia não alfabética do primeiro dia para o último"), depois
+  // por horário dentro do mesmo dia; quem ainda não tem banca marcada
+  // (bancaData vazio) cai no fim.
+  const minhasBancas = trabalhos
+    .filter((t) => t.orientadorUid === uid || t.bancaAvaliadores?.some((a) => a.uid === uid))
+    .sort(
+      (a, b) =>
+        (a.bancaData ?? "9999-99-99").localeCompare(b.bancaData ?? "9999-99-99") ||
+        (a.bancaHorarioIndex ?? 0) - (b.bancaHorarioIndex ?? 0),
+    );
   const [avaliandoId, setAvaliandoId] = useState<string | null>(null);
   const trabalhoAvaliando = minhasBancas.find((t) => t.id === avaliandoId);
   const [baixandoId, setBaixandoId] = useState<string | null>(null);
