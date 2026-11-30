@@ -65,7 +65,13 @@ import { tituloExibicao } from "@/lib/tituloTrabalho";
 // evento simples (os dois pagam/se inscrevem do mesmo jeito), os demais são
 // 1 por papel. Os filtros na tela só mostram os tipos que de fato existem
 // no evento selecionado, não a lista fixa dos 5 (ver tiposPresentes).
-type TipoCandidato = "aluno" | "avaliador" | "moderador" | "monitor" | "orientador";
+// "participante" separado de "aluno" (2026-11-28, pedido explícito do
+// usuário — "criar pra eventos tipo mac um filtro participação, em todos
+// fica misturado"): antes os dois caíam juntos em "aluno", mas só existia
+// "participante" pra evento simples (nunca junto com trabalho/apresentação
+// no mesmo evento) — na MAC, os dois convivem (quem submeteu trabalho E
+// quem só se inscreveu pra assistir), então precisam de abas diferentes.
+type TipoCandidato = "aluno" | "participante" | "avaliador" | "moderador" | "monitor" | "orientador";
 
 type CandidatoDocumento = {
   chaveLista: string;
@@ -80,6 +86,7 @@ type CandidatoDocumento = {
 
 const ROTULO_TIPO_FILTRO: Record<TipoCandidato, string> = {
   aluno: "Alunos",
+  participante: "Participação",
   avaliador: "Avaliadores",
   moderador: "Moderadores",
   monitor: "Monitores",
@@ -140,14 +147,16 @@ function EmitirCertificado({
     const lista: CandidatoDocumento[] = [];
     const temTaxa = !!evento.valorInscricao;
 
-    // Evento "simples" (2026-10-01, achado faltando: essa tela nunca
-    // mostrava os participantes desse tipo de evento, só monitores — não
-    // tem trabalho nenhum aqui, a lista some de "trabalhos" inteira).
-    // Aparece na busca assim que "apto a aparecer" (mesmo critério de
-    // visibilidade do pagamento em /api/certificados — com taxa, só quem já
-    // pagou; sem taxa, todo mundo que demonstrou interesse); o check de
-    // presença é quem decide se o botão fica ativo ou não.
-    if (evento.tipo === "simples") {
+    // Participação (2026-10-01, achado faltando: essa tela nunca mostrava
+    // os participantes de evento simples, só monitores). Ampliado pra MAC
+    // em 2026-11-28 (achado real — "tcc" continua de fora: lá não existe
+    // inscrição pra assistir, é banca fechada). Aparece na busca assim que
+    // "apto a aparecer" (mesmo critério de visibilidade do pagamento em
+    // /api/certificados — com taxa, só quem já pagou; sem taxa, todo mundo
+    // que demonstrou interesse); o check de presença é quem decide se o
+    // botão fica ativo ou não. tipo "participante" (não "aluno") — numa
+    // MAC convive com quem submeteu trabalho, precisa de aba própria.
+    if (evento.tipo !== "tcc") {
       // Monitor é isento da taxa (2026-10-20) — também recebe o certificado
       // de participação, mesma regra de /api/certificados.
       const uidsMonitores = new Set(monitores.map((m) => m.uid));
@@ -159,7 +168,7 @@ function EmitirCertificado({
           nome: i.nome,
           rotuloTipo: "Certificado de participação",
           textoBusca: i.nome.toLowerCase(),
-          tipo: "aluno",
+          tipo: "participante",
           checks: [
             ...(temTaxa ? [{ label: "Pagamento", ok: pagou }] : []),
             { label: "Liberado pela organização", ok: !!evento.certificadosLiberados },
@@ -389,7 +398,9 @@ function EmitirCertificado({
             placeholder={
               evento?.tipo === "simples"
                 ? "Buscar por nome — participante ou monitor"
-                : "Buscar por nome — aluno, avaliador, moderador, monitor ou orientador"
+                : evento?.tipo === "tcc"
+                  ? "Buscar por nome — aluno, avaliador, moderador, monitor ou orientador"
+                  : "Buscar por nome — aluno, participante, avaliador, moderador, monitor ou orientador"
             }
             className="w-full rounded-xl border border-fatec-line bg-white py-2.5 pl-10 pr-4 text-sm text-fatec-ink placeholder:text-fatec-muted/70 outline-none transition-colors focus:border-fatec-sky-600 disabled:cursor-not-allowed disabled:bg-fatec-navy-50"
           />

@@ -323,10 +323,15 @@ export async function GET(request: Request) {
     });
   }
 
-  // Certificado de participação (2026-09-22) — evento "simples", sem
+  // Certificado de participação (2026-09-22, ampliado 2026-11-28) — sem
   // trabalho/avaliação nenhuma por trás, só a própria inscrição da pessoa.
   // Mesmo espírito do branch "monitor" abaixo (declaração sem trabalho),
-  // só que a fonte é inscricoesEvento em vez de monitoresEvento.
+  // só que a fonte é inscricoesEvento em vez de monitoresEvento. Antes só
+  // existia pra evento "simples"; achado real (2026-11-28) — a MAC também
+  // tem gente que se inscreve/paga só pra assistir, sem submeter trabalho
+  // (997 com trabalho × 54 sem, na última edição), e esses 54 não tinham
+  // NENHUMA opção de certificado. "tcc" continua de fora — Apresentação de
+  // TCC não tem esse conceito de "inscrição pra assistir", a banca é fechada.
   if (papel === "participante") {
     const eventoId = url.searchParams.get("eventoId");
     if (!eventoId) {
@@ -338,7 +343,7 @@ export async function GET(request: Request) {
     if (!evento) {
       return NextResponse.json({ erro: "Evento não encontrado." }, { status: 404 });
     }
-    if (evento.tipo !== "simples") {
+    if (evento.tipo === "tcc") {
       return NextResponse.json(
         { erro: "Esse evento não emite certificado de participação." },
         { status: 400 },

@@ -298,9 +298,14 @@ export default function AlunoCertificacoesPage() {
   const aceitos = trabalhos.filter((t) => t.status === "aceito");
   // certificadosLiberados filtra aqui (2026-09-30, pedido explícito do
   // usuário) — o item nem aparece na aba até a organização liberar; antes
-  // aparecia sempre, só o botão de baixar é que ficava escondido.
+  // aparecia sempre, só o botão de baixar é que ficava escondido. Ampliado
+  // de "só simples" pra "qualquer um menos tcc" (2026-11-28, achado real —
+  // MAC também tem gente inscrita sem trabalho nenhum, que até então não
+  // tinha certificado nenhum pra baixar; ver /api/certificados?papel=
+  // participante). "tcc" continua de fora — lá não existe inscrição pra
+  // assistir, é banca fechada.
   const participacoes = eventos.flatMap((evento) => {
-    if (evento.tipo !== "simples" || !evento.certificadosLiberados) return [];
+    if (evento.tipo === "tcc" || !evento.certificadosLiberados) return [];
     const inscricao = inscricoes.get(evento.id);
     return inscricao ? [{ evento, inscricao }] : [];
   });
