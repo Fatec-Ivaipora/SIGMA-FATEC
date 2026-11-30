@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Search,
   ChevronDown,
@@ -443,6 +443,56 @@ function etapaDaLinha(linha: LinhaTCC): EtapaTCC {
   return "avaliacao";
 }
 
+/** Badge "X/3 notas lançadas" com tooltip no hover mostrando QUEM da banca
+ * (orientador + 2 avaliadores) já lançou e quem ainda falta (2026-11-30,
+ * pedido explícito do usuário — "preciso ver o nome de que avaliador
+ * lançou ou não a nota"). Vermelho sempre que falta alguém — tanto o
+ * número quanto o nome de quem falta no tooltip. */
+function BadgeNotasBanca({
+  trabalho,
+  avaliacao,
+}: {
+  trabalho: Trabalho;
+  avaliacao?: AvaliacaoBancaAluno;
+}) {
+  const roster = [
+    ...(trabalho.orientadorUid
+      ? [{ uid: trabalho.orientadorUid, nome: trabalho.nomeOrientador ?? "Orientador(a)" }]
+      : []),
+    ...(trabalho.bancaAvaliadores ?? []),
+  ];
+  const notaPorUid = new Map((avaliacao?.notas ?? []).map((n) => [n.uid, n.nota]));
+  const total = roster.length || 3;
+  const feitos = roster.filter((p) => notaPorUid.has(p.uid)).length;
+  const completo = roster.length > 0 && feitos === total;
+
+  return (
+    <span className="group relative inline-block">
+      <span className={completo ? undefined : "font-semibold text-red-600"}>
+        {feitos}/{total} notas lançadas
+      </span>
+      {roster.length > 0 && (
+        <span className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-1.5 hidden w-56 -translate-x-1/2 flex-col gap-1 rounded-lg border border-fatec-line bg-white p-2.5 text-left shadow-lg group-hover:flex">
+          {roster.map((p) => {
+            const nota = notaPorUid.get(p.uid);
+            return (
+              <span
+                key={p.uid}
+                className={`flex items-center justify-between gap-2 text-xs ${
+                  nota != null ? "text-fatec-navy-900" : "font-semibold text-red-600"
+                }`}
+              >
+                <span className="truncate">{p.nome}</span>
+                <span className="flex-none">{nota != null ? nota.toFixed(1) : "faltando"}</span>
+              </span>
+            );
+          })}
+        </span>
+      )}
+    </span>
+  );
+}
+
 /** Evento TCC (2026-11-16) — igual espírito de InscritosSimplesView acima
  * (early return no lugar da pipeline de MAC), mas com 3 abas próprias em vez
  * de lista única, já que TCC tem etapas (ainda que bem mais simples que
@@ -459,16 +509,16 @@ function TrabalhosTCCView({
   user: User | null | undefined;
   onDecidirResultado: (trabalho: Trabalho, alunoUid: string, aprovado: boolean) => void;
 }) {
-  const [etapa, setEtapa] = useState<EtapaTCC>("inscricao");
-  const [busca, setBusca] = useState("");
+  const [etapa, setEtapa] = usePersistido<EtapaTCC>("trabalhos_tcc_etapa", "inscricao");
+  const [busca, setBusca] = usePersistido<string>("trabalhos_tcc_busca", "");
   // Filtro avaliado/não avaliado (2026-11-30, pedido explícito do usuário —
   // "facilitar" achar quem ainda falta avaliar) — só faz sentido na aba
   // Avaliação (Inscrição/Resultado não têm essa distinção). "Avaliado" =
   // já tem as 3 notas (mesmo critério de notasCompletas abaixo, usado pra
   // liberar o checkbox de "Enviar para resultado").
-  const [filtroAvaliacao, setFiltroAvaliacao] = useState<"todos" | "avaliados" | "nao_avaliados">(
-    "todos",
-  );
+  const [filtroAvaliacao, setFiltroAvaliacao] = usePersistido<
+    "todos" | "avaliados" | "nao_avaliados"
+  >("trabalhos_tcc_filtroAvaliacao", "todos");
   const [baixandoId, setBaixandoId] = useState<string | null>(null);
   const [erroBaixar, setErroBaixar] = useState<string | null>(null);
   // Envio em lote pra Resultado (2026-11-24, pedido explícito do usuário —
@@ -689,7 +739,7 @@ function TrabalhosTCCView({
                         ? ` · ${t.bancaAvaliadores.map((a) => a.nome).join(", ")}`
                         : ""}
                       {" · "}
-                      {avaliacao?.notas.length ?? 0}/3 notas lançadas
+                      <BadgeNotasBanca trabalho={t} avaliacao={avaliacao} />
                     </>
                   ) : (
                     "Banca ainda não agendada"
@@ -755,16 +805,42 @@ function TrabalhosTCCView({
   );
 }
 
+/** Persiste em localStorage, sobrevivendo a F5 (2026-11-30, pedido
+ * explícito do usuário — "guardar no cache o trabalho que eu estou olhando,
+ * porque todo F5 eu perco o que tava fazendo, tenho que pesquisar de novo").
+ * SSR-safe (lazy initializer só lê localStorage se `window` já existe) —
+ * essa página é "use client", mas o primeiro render ainda roda no
+ * servidor. Falha de leitura/escrita (modo privado, cota cheia) nunca
+ * trava a tela, só não persiste nesse caso. */
+function usePersistido<T extends string>(chave: string, padrao: T): [T, (v: T) => void] {
+  const [valor, setValor] = useState<T>(() => {
+    if (typeof window === "undefined") return padrao;
+    try {
+      return (window.localStorage.getItem(chave) as T | null) ?? padrao;
+    } catch {
+      return padrao;
+    }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(chave, valor);
+    } catch {
+      // Modo privado/cota cheia — segue sem persistir.
+    }
+  }, [chave, valor]);
+  return [valor, setValor];
+}
+
 export default function TrabalhosAdminPage() {
   const { user, perfil, carregando } = useRequireAuth(["admin", "organizacao"]);
   const { eventos } = useEventos(perfil);
   const { trabalhos } = useTrabalhos(perfil, user?.uid);
   const { usuarios } = useUsuarios();
 
-  const [etapa, setEtapaBruta] = useState<Etapa>("submissao");
-  const [busca, setBusca] = useState("");
-  const [eventoId, setEventoId] = useState("todos");
-  const [areaFiltro, setAreaFiltro] = useState("Todas as áreas");
+  const [etapa, setEtapaBruta] = usePersistido<Etapa>("trabalhos_etapa", "submissao");
+  const [busca, setBusca] = usePersistido<string>("trabalhos_busca", "");
+  const [eventoId, setEventoId] = usePersistido<string>("trabalhos_eventoId", "todos");
+  const [areaFiltro, setAreaFiltro] = usePersistido<string>("trabalhos_areaFiltro", "Todas as áreas");
   // Só empatados (2026-09-08, pedido explícito) — nem todo trabalho avaliado
   // vai pra apresentação, só os que empataram em nota dentro da mesma área
   // temática (prêmio é "em cada categoria", item 6.6 do edital) — sem isso a
