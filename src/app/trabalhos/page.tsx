@@ -699,7 +699,15 @@ function TrabalhosTCCView({
           const { trabalho: t, alunoUid, alunoNome, avaliacao } = linha;
           const notasCompletas = (avaliacao?.notas.length ?? 0) === 3;
           const chaveSelecao = `${t.id}::${alunoUid}`;
-          const statusExibido = avaliacao?.statusFinal ?? t.status;
+          // "Avaliado" assim que as 3 notas completam (2026-11-30, pedido
+          // explícito do usuário — "pra dar pra diferenciar quem já foi
+          // avaliado e quem vai ser ainda"), mesmo antes de mandar pra
+          // Resultado — trabalho.status em si nunca passa de
+          // "tcc_banca_agendada" (ver avaliacoesBanca em
+          // src/lib/data/trabalhos.ts), então sem isso ficava "Banca
+          // agendada" até alguém clicar "Enviar para resultado" em lote.
+          const statusExibido =
+            avaliacao?.statusFinal ?? (notasCompletas ? "tcc_avaliado" : t.status);
           return (
           <div
             key={chaveSelecao}
