@@ -627,6 +627,32 @@ function TrabalhosTCCView({
       .sort((a, b) => momentoEnvio(b.trabalho) - momentoEnvio(a.trabalho));
   }, [todasAsLinhas, etapa, busca, filtroAvaliacao]);
 
+  // "Selecionar todos" (2026-11-30, pedido explícito do usuário — "pra eu
+  // não ter que selecionar os 48 um a um") — só marca quem já tem as 3
+  // notas (mesmo critério do checkbox de cada linha, que fica desabilitado
+  // sem isso) e só entre os EXIBIDOS (respeita busca/filtro avaliado-não
+  // avaliado da vez). Clicar de novo com tudo marcado desmarca tudo.
+  const chavesElegiveisVisiveis = useMemo(
+    () =>
+      exibidos
+        .filter((l) => (l.avaliacao?.notas.length ?? 0) === 3)
+        .map((l) => `${l.trabalho.id}::${l.alunoUid}`),
+    [exibidos],
+  );
+  const todosVisiveisSelecionados =
+    chavesElegiveisVisiveis.length > 0 &&
+    chavesElegiveisVisiveis.every((c) => selecionadosTCC.has(c));
+  function alternarSelecionarTodos() {
+    setSelecionadosTCC((prev) => {
+      if (todosVisiveisSelecionados) {
+        const novo = new Set(prev);
+        for (const c of chavesElegiveisVisiveis) novo.delete(c);
+        return novo;
+      }
+      return new Set([...prev, ...chavesElegiveisVisiveis]);
+    });
+  }
+
   return (
     <div className="flex-1 px-6 py-8 md:px-10">
       <div className="overflow-x-auto pb-1">
@@ -670,6 +696,17 @@ function TrabalhosTCCView({
       </div>
 
       <div className="mt-6 flex flex-wrap items-center gap-3">
+        {etapa === "avaliacao" && chavesElegiveisVisiveis.length > 0 && (
+          <label className="flex items-center gap-2 rounded-xl border border-fatec-line bg-white px-3 py-2.5 text-sm font-medium text-fatec-navy-900">
+            <input
+              type="checkbox"
+              checked={todosVisiveisSelecionados}
+              onChange={alternarSelecionarTodos}
+              className="h-4 w-4 rounded border-fatec-line text-fatec-orange-500 focus:ring-fatec-orange-500"
+            />
+            Selecionar todos ({chavesElegiveisVisiveis.length})
+          </label>
+        )}
         <div className="flex items-center gap-2 rounded-xl border border-fatec-line bg-white px-4 py-2.5 sm:w-72">
           <Search className="h-4 w-4 flex-none text-fatec-muted" strokeWidth={1.75} />
           <input
