@@ -443,6 +443,32 @@ function etapaDaLinha(linha: LinhaTCC): EtapaTCC {
   return "avaliacao";
 }
 
+// Mesmo cálculo de src/app/avaliador/banca/page.tsx (2026-11-30, pedido
+// explícito do usuário — "falta o horário da apresentação, tem a data mas
+// não a hora") — duplicado aqui de propósito (um é client, outro também,
+// mas em arquivos diferentes, sem um lugar compartilhado pra isso ainda).
+function somarMinutos(horario: string, minutos: number): string {
+  const [h, m] = horario.split(":").map(Number);
+  const total = h * 60 + m + minutos;
+  const hh = Math.floor(total / 60) % 24;
+  const mm = total % 60;
+  return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+}
+
+function rotuloHorarioBanca(
+  horarioIndex: number | undefined,
+  horarioInicioBanca: string | undefined,
+  duracaoBancaMinutos: number | undefined,
+): string | null {
+  if (horarioIndex == null) return null;
+  if (horarioInicioBanca && duracaoBancaMinutos) {
+    const ini = somarMinutos(horarioInicioBanca, horarioIndex * duracaoBancaMinutos);
+    const fim = somarMinutos(horarioInicioBanca, (horarioIndex + 1) * duracaoBancaMinutos);
+    return `${ini}–${fim}`;
+  }
+  return `Horário ${horarioIndex + 1}`;
+}
+
 /** Badge "X/3 notas lançadas" com tooltip no hover mostrando QUEM da banca
  * (orientador + 2 avaliadores) já lançou e quem ainda falta (2026-11-30,
  * pedido explícito do usuário — "preciso ver o nome de que avaliador
@@ -747,6 +773,14 @@ function TrabalhosTCCView({
                   {t.bancaData ? (
                     <>
                       Banca em {formatarData({ toDate: () => new Date(`${t.bancaData}T00:00:00`) })}
+                      {(() => {
+                        const horario = rotuloHorarioBanca(
+                          t.bancaHorarioIndex,
+                          evento.horarioInicioBanca,
+                          evento.duracaoBancaMinutos,
+                        );
+                        return horario ? `, ${horario}` : "";
+                      })()}
                       {t.bancaAvaliadores?.length
                         ? ` · ${t.bancaAvaliadores.map((a) => a.nome).join(", ")}`
                         : ""}

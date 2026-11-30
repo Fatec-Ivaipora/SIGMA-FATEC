@@ -769,6 +769,32 @@ function BuscaAvaliadorEdicao({
   );
 }
 
+// Mesmo cálculo de src/app/avaliador/banca/page.tsx e src/app/trabalhos/
+// page.tsx (2026-11-30, pedido explícito do usuário — "a hora da
+// apresentação depois da data") — duplicado de propósito, cada arquivo é
+// um componente client separado, sem um lugar compartilhado pra isso ainda.
+function somarMinutosBanca(horario: string, minutos: number): string {
+  const [h, m] = horario.split(":").map(Number);
+  const total = h * 60 + m + minutos;
+  const hh = Math.floor(total / 60) % 24;
+  const mm = total % 60;
+  return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+}
+
+function rotuloHorarioBanca(
+  horarioIndex: number | undefined,
+  horarioInicioBanca: string | undefined,
+  duracaoBancaMinutos: number | undefined,
+): string | null {
+  if (horarioIndex == null) return null;
+  if (horarioInicioBanca && duracaoBancaMinutos) {
+    const ini = somarMinutosBanca(horarioInicioBanca, horarioIndex * duracaoBancaMinutos);
+    const fim = somarMinutosBanca(horarioInicioBanca, (horarioIndex + 1) * duracaoBancaMinutos);
+    return `${ini}–${fim}`;
+  }
+  return `Horário ${horarioIndex + 1}`;
+}
+
 // Ensalamento de banca de TCC (2026-11-16, pedido explícito do usuário) —
 // bem diferente do ensalamento por sala×horário abaixo: cruza
 // disponibilidade (dia×pessoa, ver src/lib/data/bancas.ts) em vez de
@@ -1353,6 +1379,12 @@ function EnsalamentoBancaView({
               <p className="truncate text-xs text-fatec-muted">
                 Orientador(a): {t.nomeOrientador ?? "—"}
               </p>
+              {/* Título do trabalho (2026-11-30, pedido explícito do
+                  usuário — "embaixo poderia ter o título do trabalho
+                  também"). */}
+              {t.titulo && (
+                <p className="truncate text-xs text-fatec-muted">{tituloExibicao(t.titulo)}</p>
+              )}
             </div>
 
             {editandoId === t.id ? (
@@ -1474,6 +1506,14 @@ function EnsalamentoBancaView({
                           day: "2-digit",
                           month: "2-digit",
                         })}
+                        {(() => {
+                          const horario = rotuloHorarioBanca(
+                            t.bancaHorarioIndex,
+                            evento.horarioInicioBanca,
+                            evento.duracaoBancaMinutos,
+                          );
+                          return horario ? ` · ${horario}` : "";
+                        })()}
                       </span>
                     </div>
                     <span className="text-xs text-fatec-muted">
