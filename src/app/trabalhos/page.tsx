@@ -60,6 +60,12 @@ import {
 } from "@/lib/baixarCertificado";
 import { CRITERIOS_AVALIACAO, NOTAS_AVALIACAO } from "@/lib/criteriosAvaliacao";
 import { enviarParaResultadoTCC, type AvaliacaoBancaAluno } from "@/lib/data/bancas";
+// Reaproveitado (2026-12-01, pedido explícito do usuário — "lançar manual
+// pro professor caso aconteça alguma coisa") — mesmo formulário de critérios
+// que o avaliador usa pra se autoavaliar; `uid`/`meuNome` já eram props
+// livres lá, nunca travadas no usuário logado, então dá pra usar aqui pro
+// admin lançar em nome de outra pessoa.
+import { FormularioNotaBanca } from "@/app/avaliador/banca/page";
 import { analisarEmpatesPorArea, STATUS_JA_AVALIADO } from "@/lib/analiseEmpate";
 
 type Etapa =
@@ -477,9 +483,15 @@ function rotuloHorarioBanca(
 function BadgeNotasBanca({
   trabalho,
   avaliacao,
+  onClicarMembro,
 }: {
   trabalho: Trabalho;
   avaliacao?: AvaliacaoBancaAluno;
+  // Clicável (2026-12-01, pedido explícito do usuário — "clico no nome e
+  // aparece o modal de avaliação do professor, e eu passo o que ele fez no
+  // papel pra ali") — lançar/corrigir manualmente em nome de quem não vai
+  // lançar sozinho no sistema.
+  onClicarMembro?: (membro: { uid: string; nome: string }) => void;
 }) {
   const roster = [
     ...(trabalho.orientadorUid
@@ -498,24 +510,88 @@ function BadgeNotasBanca({
         {feitos}/{total} notas lançadas
       </span>
       {roster.length > 0 && (
-        <span className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-1.5 hidden w-56 -translate-x-1/2 flex-col gap-1 rounded-lg border border-fatec-line bg-white p-2.5 text-left shadow-lg group-hover:flex">
+        <span className="absolute bottom-full left-1/2 z-20 mb-1.5 hidden w-56 -translate-x-1/2 flex-col gap-1 rounded-lg border border-fatec-line bg-white p-2.5 text-left shadow-lg group-hover:flex">
           {roster.map((p) => {
             const nota = notaPorUid.get(p.uid);
-            return (
-              <span
-                key={p.uid}
-                className={`flex items-center justify-between gap-2 text-xs ${
-                  nota != null ? "text-fatec-navy-900" : "font-semibold text-red-600"
-                }`}
-              >
+            const conteudo = (
+              <>
                 <span className="truncate">{p.nome}</span>
                 <span className="flex-none">{nota != null ? nota.toFixed(1) : "faltando"}</span>
+              </>
+            );
+            const classeTexto = nota != null ? "text-fatec-navy-900" : "font-semibold text-red-600";
+            return onClicarMembro ? (
+              <button
+                key={p.uid}
+                type="button"
+                onClick={() => onClicarMembro(p)}
+                title={`Lançar/corrigir nota em nome de ${p.nome}`}
+                className={`flex items-center justify-between gap-2 rounded px-1 py-0.5 text-xs transition-colors hover:bg-fatec-navy-50 ${classeTexto}`}
+              >
+                {conteudo}
+              </button>
+            ) : (
+              <span key={p.uid} className={`flex items-center justify-between gap-2 text-xs ${classeTexto}`}>
+                {conteudo}
               </span>
             );
           })}
         </span>
       )}
     </span>
+  );
+}
+
+/** Lançar/corrigir nota EM NOME de um membro da banca (2026-12-01, pedido
+ * explícito do usuário — "precisamos criar um formo de lançar manual pro
+ * professor caso aconteça alguma coisa... eu passo o que ele fez no papel
+ * pra ali"). Reaproveita o MESMO formulário de critérios que o próprio
+ * avaliador usa (FormularioNotaBanca, de @/app/avaliador/banca/page) — só
+ * muda quem está "logado" do ponto de vista da nota (uid/nome do membro,
+ * não do admin que está digitando). `firestore.rules` já permite isso
+ * (souAdmin() não tem a restrição de affectedKeys que avaliador/orientador/
+ * moderador têm, ver match /trabalhos/{id}), confirmado antes de construir
+ * — não precisou de rota de servidor nova. */
+function ModalLancarNotaManual({
+  trabalho,
+  alunoUid,
+  alunoNome,
+  membro,
+  notasExistentes,
+  onClose,
+}: {
+  trabalho: Trabalho;
+  alunoUid: string;
+  alunoNome: string;
+  membro: { uid: string; nome: string };
+  notasExistentes?: Record<string, number>;
+  onClose: () => void;
+}) {
+  const [notas, setNotas] = useState<Record<string, number>>(notasExistentes ?? {});
+  return (
+    <Modal open onClose={onClose} title={`Lançar nota em nome de ${membro.nome}`}>
+      <div className="flex flex-col gap-4">
+        <div className="rounded-xl border border-fatec-line bg-fatec-navy-50/40 p-3">
+          <p className="text-sm font-medium text-fatec-navy-900">{alunoNome}</p>
+          <p className="text-xs text-fatec-muted">{tituloExibicao(trabalho.titulo)}</p>
+        </div>
+        <p className="text-xs text-fatec-muted">
+          Só use isso se {membro.nome} preencheu a nota no papel e não vai lançar sozinho(a) no
+          sistema — confira com cuidado antes de salvar, fica registrado como se tivesse sido
+          lançada por ele(a).
+        </p>
+        <FormularioNotaBanca
+          trabalho={trabalho}
+          uid={membro.uid}
+          meuNome={membro.nome}
+          alunoUid={alunoUid}
+          alunoNome={alunoNome}
+          notas={notas}
+          onNotasChange={setNotas}
+          onEnviado={onClose}
+        />
+      </div>
+    </Modal>
   );
 }
 
@@ -555,6 +631,16 @@ function TrabalhosTCCView({
   // etapa/evento (igual outros estados dessa tela).
   const [selecionadosTCC, setSelecionadosTCC] = useState<Set<string>>(new Set());
   const [enviandoResultado, setEnviandoResultado] = useState(false);
+  // Lançar/corrigir nota em nome de alguém da banca (2026-12-01, pedido
+  // explícito do usuário) — aberto ao clicar num nome dentro do tooltip de
+  // BadgeNotasBanca.
+  const [lancandoManual, setLancandoManual] = useState<{
+    trabalho: Trabalho;
+    alunoUid: string;
+    alunoNome: string;
+    membro: { uid: string; nome: string };
+    notasExistentes?: Record<string, number>;
+  } | null>(null);
 
   const todasAsLinhas = useMemo(
     () => trabalhosDoEvento.flatMap(linhasDoTrabalho),
@@ -822,7 +908,19 @@ function TrabalhosTCCView({
                         ? ` · ${t.bancaAvaliadores.map((a) => a.nome).join(", ")}`
                         : ""}
                       {" · "}
-                      <BadgeNotasBanca trabalho={t} avaliacao={avaliacao} />
+                      <BadgeNotasBanca
+                        trabalho={t}
+                        avaliacao={avaliacao}
+                        onClicarMembro={(membro) =>
+                          setLancandoManual({
+                            trabalho: t,
+                            alunoUid,
+                            alunoNome,
+                            membro,
+                            notasExistentes: avaliacao?.notas.find((n) => n.uid === membro.uid)?.notas,
+                          })
+                        }
+                      />
                     </>
                   ) : (
                     "Banca ainda não agendada"
@@ -883,6 +981,16 @@ function TrabalhosTCCView({
           Evento restrito ao{evento.cursoRestrito.length > 1 ? "s cursos de" : " curso de"}{" "}
           {evento.cursoRestrito.join(", ")}.
         </p>
+      )}
+      {lancandoManual && (
+        <ModalLancarNotaManual
+          trabalho={lancandoManual.trabalho}
+          alunoUid={lancandoManual.alunoUid}
+          alunoNome={lancandoManual.alunoNome}
+          membro={lancandoManual.membro}
+          notasExistentes={lancandoManual.notasExistentes}
+          onClose={() => setLancandoManual(null)}
+        />
       )}
     </div>
   );

@@ -575,7 +575,13 @@ function ModalAvaliarBanca({
   );
 }
 
-function FormularioNotaBanca({
+// Exportado (2026-12-01, pedido explícito do usuário — "lançar manual pro
+// professor caso aconteça alguma coisa") pra reaproveitar em
+// src/app/trabalhos/page.tsx, no fluxo do admin lançando nota em nome de um
+// avaliador/orientador que preencheu no papel. `uid`/`meuNome` já eram
+// props livres (nunca travado no usuário logado), então nada mudou aqui,
+// só a visibilidade.
+export function FormularioNotaBanca({
   trabalho,
   uid,
   meuNome,
