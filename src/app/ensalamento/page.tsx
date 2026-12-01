@@ -822,6 +822,26 @@ function EnsalamentoBancaView({
     [evento.dataRealizacao, evento.dataRealizacaoFim],
   );
 
+  // Ordem da lista (2026-12-01, pedido explícito do usuário — "ordene o
+  // ensalamento por dia, horário e sala, fica tipo dia 30/11 sala 1 19h,
+  // embaixo 30/11 sala 2 19h") — por HORÁRIO antes de sala (não o
+  // contrário): mesma hora, salas lado a lado, antes de passar pro próximo
+  // horário. Quem ainda não tem banca marcada (dia/horário ausentes) cai
+  // no fim, sem bagunçar quem já está marcado.
+  const trabalhosOrdenados = useMemo(
+    () =>
+      [...trabalhos].sort((a, b) => {
+        const diaA = a.bancaData ?? "9999-99-99";
+        const diaB = b.bancaData ?? "9999-99-99";
+        if (diaA !== diaB) return diaA.localeCompare(diaB);
+        const horarioA = a.bancaHorarioIndex ?? 999;
+        const horarioB = b.bancaHorarioIndex ?? 999;
+        if (horarioA !== horarioB) return horarioA - horarioB;
+        return (a.bancaSala ?? 999) - (b.bancaSala ?? 999);
+      }),
+    [trabalhos],
+  );
+
   // PDF da banca agrupado por sala, pra enviar aos alunos (2026-11-24,
   // pedido explícito do usuário — "pode ser um pdf depois para enviarmos
   // pros alunos e uma lista por sala não separado por dias") — ver
@@ -1374,7 +1394,7 @@ function EnsalamentoBancaView({
       </section>
 
       <div className="flex flex-col divide-y divide-fatec-line overflow-hidden rounded-xl border border-fatec-line bg-white">
-        {trabalhos.map((t) => (
+        {trabalhosOrdenados.map((t) => (
           <div key={t.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
               <p className="truncate text-sm font-medium text-fatec-navy-900">
