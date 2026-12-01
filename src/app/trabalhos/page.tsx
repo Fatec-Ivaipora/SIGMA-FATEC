@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Search,
   ChevronDown,
@@ -504,13 +504,38 @@ function BadgeNotasBanca({
   const feitos = roster.filter((p) => notaPorUid.has(p.uid)).length;
   const completo = roster.length > 0 && feitos === total;
 
+  // Aberto/fechado por JS, não só CSS :hover (2026-12-01, achado real do
+  // usuário testando: "quando eu passo o mouse o tooltip abre, mas quando
+  // levo o mouse ele fecha" — o gap entre o texto e o balão, só com
+  // group-hover, fecha antes de dar tempo de mover até lá pra clicar num
+  // nome). Sair do texto OU do balão agenda fechar em 1s; entrar em
+  // QUALQUER um dos dois (ainda dentro do segundo) cancela o fechamento —
+  // só fecha de verdade se o mouse ficar fora dos dois por 1s inteiro.
+  const [aberto, setAberto] = useState(false);
+  const fecharTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  function cancelarFechar() {
+    if (fecharTimeoutRef.current) clearTimeout(fecharTimeoutRef.current);
+    setAberto(true);
+  }
+  function agendarFechar() {
+    if (fecharTimeoutRef.current) clearTimeout(fecharTimeoutRef.current);
+    fecharTimeoutRef.current = setTimeout(() => setAberto(false), 1000);
+  }
+  useEffect(() => () => {
+    if (fecharTimeoutRef.current) clearTimeout(fecharTimeoutRef.current);
+  }, []);
+
   return (
-    <span className="group relative inline-block">
+    <span
+      className="relative inline-block"
+      onMouseEnter={cancelarFechar}
+      onMouseLeave={agendarFechar}
+    >
       <span className={completo ? "font-semibold text-emerald-600" : "font-semibold text-red-600"}>
         {feitos}/{total} notas lançadas
       </span>
-      {roster.length > 0 && (
-        <span className="absolute bottom-full left-1/2 z-20 mb-1.5 hidden w-56 -translate-x-1/2 flex-col gap-1 rounded-lg border border-fatec-line bg-white p-2.5 text-left shadow-lg group-hover:flex">
+      {roster.length > 0 && aberto && (
+        <span className="absolute bottom-full left-1/2 z-20 mb-1.5 flex w-56 -translate-x-1/2 flex-col gap-1 rounded-lg border border-fatec-line bg-white p-2.5 text-left shadow-lg">
           {roster.map((p) => {
             const nota = notaPorUid.get(p.uid);
             const conteudo = (
