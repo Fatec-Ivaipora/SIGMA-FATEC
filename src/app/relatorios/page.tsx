@@ -14,6 +14,7 @@ import {
   Trophy,
   Eye,
   EyeOff,
+  File,
 } from "lucide-react";
 import { db } from "@/lib/firebase";
 import { Sidebar } from "@/components/Sidebar";
@@ -89,6 +90,34 @@ export default function RelatoriosPage() {
   );
 }
 
+/** Persiste em localStorage, sobrevivendo a F5 (2026-12-02, pedido explícito
+ * do usuário — "a tela de relatório por padrão quando eu clico ela abre um
+ * relatório que eu nem sei o que é... pode ser igual a tela de trabalhos,
+ * abre uma tela branca e fala pra selecionar um evento, mas guarda no cache
+ * se eu já tiver abrindo antes pra não ficar fechando todo F5"). Mesmo
+ * hook de src/app/trabalhos/page.tsx (duplicado de propósito, convenção já
+ * usada nesse projeto pra helper pequeno — ver comentário lá). SSR-safe
+ * (lazy initializer só lê localStorage se `window` já existe).
+ */
+function usePersistido<T extends string>(chave: string, padrao: T): [T, (v: T) => void] {
+  const [valor, setValor] = useState<T>(() => {
+    if (typeof window === "undefined") return padrao;
+    try {
+      return (window.localStorage.getItem(chave) as T | null) ?? padrao;
+    } catch {
+      return padrao;
+    }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(chave, valor);
+    } catch {
+      // Modo privado/cota cheia — segue sem persistir.
+    }
+  }, [chave, valor]);
+  return [valor, setValor];
+}
+
 function RelatoriosContent() {
   const { user, perfil, carregando } = useRequireAuth(["admin", "organizacao"]);
   const { eventos } = useEventos(perfil);
@@ -97,7 +126,7 @@ function RelatoriosContent() {
 
   const todosLabel =
     perfil?.papel === "admin" ? "Todos os eventos" : "Todos os meus eventos";
-  const [eventoId, setEventoId] = useState(searchParams.get("evento") ?? "todos");
+  const [eventoId, setEventoId] = usePersistido<string>("relatorios_eventoId", "todos");
 
   // Ativos/Encerrados (2026-10-16, pedido explícito do usuário) — relatório
   // é justamente o lugar onde encerrado continua precisando aparecer (ex.:
@@ -118,20 +147,25 @@ function RelatoriosContent() {
   // parecia que "Todos os eventos" tava mostrando só a tela de um evento
   // específico, tipo Medicina). A pessoa escolhe o evento ela mesma.
   //
-  // Única pré-seleção que continua: link de fora apontando pra um evento
-  // específico (ex.: card do Painel, `/relatorios?evento=...`) — aí sim
-  // faz sentido abrir direto nele, inclusive virando pra aba Encerrados se
-  // for o caso (rede de proteção pra link salvo/antigo; hoje só o Painel
-  // linka pra cá, e ele já esconde encerrado).
+  // Duas pré-seleções continuam (2026-12-02, ampliado — ver usePersistido
+  // acima): link de fora apontando pra um evento específico (ex.: card do
+  // Painel, `/relatorios?evento=...`) sempre vence e some o que tava
+  // persistido; sem link, o que ficou salvo no cache da última visita
+  // (`eventoId` já vem de lá, ver usePersistido) continua valendo — só
+  // falta virar a aba pra "Encerrados" se for o caso, senão o <select> não
+  // acha a opção (ela só existe na aba certa).
   const preSelecaoFeita = useRef(false);
   useEffect(() => {
     if (preSelecaoFeita.current || eventos.length === 0) return;
     preSelecaoFeita.current = true;
     const idDaUrl = searchParams.get("evento");
-    if (!idDaUrl) return;
-    const eventoDaUrl = eventos.find((e) => e.id === idDaUrl);
-    if (eventoDaUrl?.encerrado) setAbaEventos("encerrados");
-  }, [eventos, searchParams]);
+    const idAlvo = idDaUrl ?? (eventoId !== "todos" ? eventoId : undefined);
+    if (!idAlvo) return;
+    const eventoAlvo = eventos.find((e) => e.id === idAlvo);
+    if (!eventoAlvo) return;
+    if (idDaUrl) setEventoId(idDaUrl);
+    if (eventoAlvo.encerrado) setAbaEventos("encerrados");
+  }, [eventos, searchParams, eventoId, setEventoId]);
 
   const trabalhosDoEvento = useMemo(
     () =>
@@ -392,6 +426,97 @@ function RelatoriosContent() {
     : undefined;
 
   if (carregando || !perfil) return null;
+
+  // Nenhum evento selecionado (2026-12-02, pedido explícito do usuário —
+  // "a tela de relatório por padrão... abre um relatório que eu nem sei o
+  // que é", mesmo espírito do early return análogo em trabalhos/page.tsx):
+  // "todos" (combinando todos os eventos da aba) deixa de renderizar o
+  // dashboard inteiro sem avisar — vira só esse aviso, pessoa escolhe um
+  // evento específico pra ver algo. `eventoId` já vem persistido do cache
+  // (ver usePersistido acima), então só cai aqui de verdade quem nunca
+  // escolheu um evento ou clicou explicitamente em "todos"/trocou de aba.
+  if (eventoId === "todos") {
+    return (
+      <main className="flex flex-1 flex-col md:flex-row">
+        <Sidebar
+          navItems={NAV_ADMIN}
+          activeHref="/relatorios"
+          userName={perfil.nome}
+          userRoleLabel={perfil.papel === "admin" ? "Admin" : "Organização"}
+          userInitials={(perfil.nome || "?").slice(0, 2).toUpperCase()}
+        />
+
+        <div className="flex flex-1 flex-col overflow-x-hidden md:h-screen md:overflow-y-auto">
+          <header className="flex flex-col gap-4 border-b border-fatec-line bg-white px-6 py-5 md:flex-row md:items-center md:justify-between md:px-10">
+            <div>
+              <h1 className="text-xl font-bold tracking-[-0.01em] text-fatec-navy-900">
+                Relatórios
+              </h1>
+              <p className="text-sm text-fatec-muted">
+                Escolha um evento pra ver o relatório.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex gap-1 rounded-xl bg-fatec-navy-50 p-1">
+                {(
+                  [
+                    { valor: "ativos", label: "Ativos" },
+                    { valor: "encerrados", label: "Encerrados" },
+                  ] as const
+                ).map((aba) => (
+                  <button
+                    key={aba.valor}
+                    type="button"
+                    onClick={() => {
+                      setAbaEventos(aba.valor);
+                      setEventoId("todos");
+                    }}
+                    className={`rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-colors ${
+                      abaEventos === aba.valor
+                        ? "bg-white text-fatec-navy-900 shadow-sm"
+                        : "text-fatec-muted hover:text-fatec-navy-900"
+                    }`}
+                  >
+                    {aba.label}
+                  </button>
+                ))}
+              </div>
+              <div className="relative">
+                <select
+                  value={eventoId}
+                  onChange={(e) => setEventoId(e.target.value)}
+                  className="w-full appearance-none rounded-xl border border-fatec-line bg-white py-2.5 pl-4 pr-9 text-sm font-medium text-fatec-navy-900 outline-none focus:border-fatec-sky-600"
+                >
+                  <option value="todos">{todosLabel}</option>
+                  {eventosDaAba.map((ev) => (
+                    <option key={ev.id} value={ev.id}>
+                      {ev.nome}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fatec-muted"
+                  strokeWidth={1.75}
+                />
+              </div>
+            </div>
+          </header>
+
+          <div className="flex flex-1 items-center justify-center px-6 py-16">
+            <div className="flex flex-col items-center gap-3 text-center">
+              <span className="flex h-16 w-16 items-center justify-center rounded-full bg-fatec-navy-50 text-fatec-navy-800">
+                <File className="h-7 w-7" strokeWidth={1.75} />
+              </span>
+              <p className="max-w-sm text-sm text-fatec-muted">
+                Selecione um evento ativo ou encerrado para ver o relatório.
+              </p>
+            </div>
+          </div>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="flex flex-1 flex-col md:flex-row">
