@@ -842,6 +842,27 @@ function EnsalamentoBancaView({
     [trabalhos],
   );
 
+  // Busca (2026-12-02, pedido explícito do usuário — "precisamos de uma
+  // barra de pesquisa que pesquise por titulo nome do aluno nome do
+  // orientador e nome dos avaliadores para facilitar") — mesmo padrão
+  // `.toLowerCase().includes()` já usado em trabalhos/page.tsx.
+  const [buscaBanca, setBuscaBanca] = useState("");
+  const trabalhosFiltrados = useMemo(() => {
+    const termo = buscaBanca.trim().toLocaleLowerCase("pt-BR");
+    if (!termo) return trabalhosOrdenados;
+    return trabalhosOrdenados.filter((t) => {
+      const nomesAlunos = [t.alunoNome, ...(t.participantesNomes ?? [])];
+      return (
+        (t.titulo ?? "").toLocaleLowerCase("pt-BR").includes(termo) ||
+        nomesAlunos.some((nome) => (nome ?? "").toLocaleLowerCase("pt-BR").includes(termo)) ||
+        (t.nomeOrientador ?? "").toLocaleLowerCase("pt-BR").includes(termo) ||
+        (t.bancaAvaliadores ?? []).some((a) =>
+          (a.nome ?? "").toLocaleLowerCase("pt-BR").includes(termo),
+        )
+      );
+    });
+  }, [trabalhosOrdenados, buscaBanca]);
+
   // PDF da banca agrupado por sala, pra enviar aos alunos (2026-11-24,
   // pedido explícito do usuário — "pode ser um pdf depois para enviarmos
   // pros alunos e uma lista por sala não separado por dias") — ver
@@ -1393,8 +1414,27 @@ function EnsalamentoBancaView({
         {erroPdfBanca && <p className="mt-2 text-xs font-medium text-rose-700">{erroPdfBanca}</p>}
       </section>
 
+      <div className="flex items-center gap-2 rounded-xl border border-fatec-line bg-white px-4 py-2.5 sm:w-96">
+        <Search className="h-4 w-4 flex-none text-fatec-muted" strokeWidth={1.75} />
+        <input
+          value={buscaBanca}
+          onChange={(e) => setBuscaBanca(e.target.value)}
+          placeholder="Buscar por título, aluno, orientador ou avaliador"
+          className="min-w-0 flex-1 bg-transparent text-sm text-fatec-ink placeholder:text-fatec-muted/70 outline-none"
+        />
+      </div>
+
       <div className="flex flex-col divide-y divide-fatec-line overflow-hidden rounded-xl border border-fatec-line bg-white">
-        {trabalhosOrdenados.map((t) => (
+        {trabalhos.length === 0 ? (
+          <p className="px-4 py-6 text-center text-sm text-fatec-muted">
+            Nenhum TCC inscrito nesse evento ainda.
+          </p>
+        ) : trabalhosFiltrados.length === 0 ? (
+          <p className="px-4 py-6 text-center text-sm text-fatec-muted">
+            Nenhum trabalho encontrado para essa busca.
+          </p>
+        ) : (
+          trabalhosFiltrados.map((t) => (
           <div key={t.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
               <p className="truncate text-sm font-medium text-fatec-navy-900">
@@ -1454,11 +1494,7 @@ function EnsalamentoBancaView({
                 </button>
               </div>
           </div>
-        ))}
-        {trabalhos.length === 0 && (
-          <p className="px-4 py-6 text-center text-sm text-fatec-muted">
-            Nenhum TCC inscrito nesse evento ainda.
-          </p>
+          ))
         )}
       </div>
 
