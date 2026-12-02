@@ -109,6 +109,12 @@ const IMAGEM_POR_ASSINANTE: Record<string, { data: Buffer; format: "jpg" | "png"
     ),
     format: "png",
   },
+  mariana: {
+    data: fs.readFileSync(
+      path.join(process.cwd(), "public", "certificados", "assinatura-mariana.png"),
+    ),
+    format: "png",
+  },
 };
 
 /** Logo padrão do cabeçalho (2026-10-19, pedido explícito do usuário — a

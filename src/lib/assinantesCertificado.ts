@@ -37,4 +37,9 @@ export const ASSINANTES_CERTIFICADO: AssinanteCertificado[] = [
   // entre as duas primeiras palavras, exatamente como está no documento).
   { id: "joao", nome: "João Felipe Marques da Silva", cargo: "Coordenador Comissão de Iniciação Científica" },
   { id: "bruno", nome: "Bruno Maschio Neto", cargo: "Coordenação de Medicina" },
+  {
+    id: "mariana",
+    nome: "Mariana Nunes dos Santos Sismeiro",
+    cargo: "Coordenadora de Trabalho de Conclusão de Curso",
+  },
 ];
