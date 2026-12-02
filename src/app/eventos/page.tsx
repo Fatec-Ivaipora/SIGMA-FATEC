@@ -28,6 +28,7 @@ import {
   Settings,
   MoreVertical,
   Search,
+  ChevronDown,
 } from "lucide-react";
 import {
   addDoc,
@@ -377,6 +378,15 @@ function CardEventoAdmin({
     evento.assinantesCertificadoIds?.length
   );
 
+  // Encerrado some "fechado" por padrão, feito "efeito sanfona" (2026-12-02,
+  // pedido explícito do usuário — "os eventos encerrados ficam ali parados...
+  // teria como eles por padrão ficarem fechados... só com o nome, o tipo do
+  // evento, a data de encerramento, taxa e valor se tiver e aceita externo").
+  // Lazy init (não reage a mudanças depois) de propósito — se alguém encerra
+  // o evento enquanto está olhando pra ele, a tela não deve fechar sozinha
+  // debaixo da mão da pessoa; só nasce fechado quando já chega encerrado.
+  const [expandido, setExpandido] = useState(() => !evento.encerrado);
+
   return (
     <div className="flex flex-col gap-4 rounded-2xl border border-fatec-line bg-white p-6">
       <div className="flex items-start gap-3.5">
@@ -399,7 +409,7 @@ function CardEventoAdmin({
                   ` em ${evento.encerradoEm.toDate().toLocaleDateString("pt-BR", { day: "numeric", month: "short", year: "numeric" })}`}
               </span>
             )}
-            {evento.destaque && (
+            {expandido && evento.destaque && (
               <span className="inline-flex items-center gap-1 rounded-full bg-fatec-orange-100 px-2.5 py-0.5 text-xs font-semibold text-fatec-orange-600">
                 <Star className="h-3 w-3" strokeWidth={2} />
                 Destaque
@@ -422,7 +432,8 @@ function CardEventoAdmin({
             {/* Curso(s) restrito(s) do evento TCC (2026-11-24, pedido
                 explícito do usuário) — mesmo padrão visual das outras tags
                 (destaque/externos/taxa/encerrado), uma por curso marcado. */}
-            {tcc &&
+            {expandido &&
+              tcc &&
               (evento.cursoRestrito ?? []).map((curso) => (
                 <span
                   key={curso}
@@ -433,52 +444,78 @@ function CardEventoAdmin({
                 </span>
               ))}
           </div>
-          {periodoInscricao && <p className="text-sm text-fatec-muted">{periodoInscricao}</p>}
-          {periodoEnvio && <p className="text-sm text-fatec-muted">{periodoEnvio}</p>}
+          {expandido && periodoInscricao && (
+            <p className="text-sm text-fatec-muted">{periodoInscricao}</p>
+          )}
+          {expandido && periodoEnvio && <p className="text-sm text-fatec-muted">{periodoEnvio}</p>}
         </div>
         <div className="flex flex-none flex-col items-end gap-1.5">
-          {/* Botão vermelho bem visível (2026-09-10, pedido do usuário) — fora
-              do grid de ações normais de propósito, é uma ação importante
-              (desliga banner de destaque, inscrição nova e envio de trabalho
-              de uma vez). Reversível — clicar de novo reabre. */}
-          <button
-            type="button"
-            onClick={onEncerrarEvento}
-            className={`flex-none rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-              evento.encerrado
-                ? "border border-fatec-line text-fatec-navy-900 hover:bg-fatec-navy-50"
-                : "bg-rose-600 text-white hover:bg-rose-700"
-            }`}
-          >
-            {evento.encerrado ? "Reabrir evento" : "Encerrar evento"}
-          </button>
-          {/* Gerar ata (2026-10-19, pedido explícito do usuário) — só depois
-              de encerrado; o modal checa se já tem certificado emitido antes
-              de deixar preencher o formulário (ver statusAta). */}
+          {/* Botão de recolher/expandir (2026-12-02) — só evento encerrado
+              tem o que recolher; ativo sempre nasce expandido e nunca mostra
+              esse botão. */}
           {evento.encerrado && (
             <button
               type="button"
-              onClick={onAbrirAta}
-              className="flex-none rounded-lg border border-fatec-line px-3 py-1.5 text-xs font-semibold text-fatec-navy-900 transition-colors hover:bg-fatec-navy-50"
+              onClick={() => setExpandido((v) => !v)}
+              aria-label={expandido ? "Recolher evento encerrado" : "Expandir evento encerrado"}
+              className="flex-none rounded-lg p-1.5 text-fatec-muted transition-colors hover:bg-fatec-navy-50 hover:text-fatec-navy-900"
             >
-              Gerar ata
+              <ChevronDown
+                className={`h-4 w-4 transition-transform ${expandido ? "rotate-180" : ""}`}
+                strokeWidth={1.75}
+              />
             </button>
           )}
-          {/* Lista de presença por período (2026-10-21, pedido explícito do
-              usuário) — evento "simples" é o que tem presença por QR;
-              aparece também encerrado (é quando mais se usa, junto da ata). */}
-          {simples && (
-            <button
-              type="button"
-              onClick={onAbrirListaPresenca}
-              className="flex-none rounded-lg border border-fatec-line px-3 py-1.5 text-xs font-semibold text-fatec-navy-900 transition-colors hover:bg-fatec-navy-50"
-            >
-              Lista de presença
-            </button>
+          {expandido && (
+            <>
+              {/* Botão vermelho bem visível (2026-09-10, pedido do usuário) —
+                  fora do grid de ações normais de propósito, é uma ação
+                  importante (desliga banner de destaque, inscrição nova e
+                  envio de trabalho de uma vez). Reversível — clicar de novo
+                  reabre. */}
+              <button
+                type="button"
+                onClick={onEncerrarEvento}
+                className={`flex-none rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  evento.encerrado
+                    ? "border border-fatec-line text-fatec-navy-900 hover:bg-fatec-navy-50"
+                    : "bg-rose-600 text-white hover:bg-rose-700"
+                }`}
+              >
+                {evento.encerrado ? "Reabrir evento" : "Encerrar evento"}
+              </button>
+              {/* Gerar ata (2026-10-19, pedido explícito do usuário) — só
+                  depois de encerrado; o modal checa se já tem certificado
+                  emitido antes de deixar preencher o formulário (ver
+                  statusAta). */}
+              {evento.encerrado && (
+                <button
+                  type="button"
+                  onClick={onAbrirAta}
+                  className="flex-none rounded-lg border border-fatec-line px-3 py-1.5 text-xs font-semibold text-fatec-navy-900 transition-colors hover:bg-fatec-navy-50"
+                >
+                  Gerar ata
+                </button>
+              )}
+              {/* Lista de presença por período (2026-10-21, pedido explícito
+                  do usuário) — evento "simples" é o que tem presença por QR;
+                  aparece também encerrado (é quando mais se usa, junto da
+                  ata). */}
+              {simples && (
+                <button
+                  type="button"
+                  onClick={onAbrirListaPresenca}
+                  className="flex-none rounded-lg border border-fatec-line px-3 py-1.5 text-xs font-semibold text-fatec-navy-900 transition-colors hover:bg-fatec-navy-50"
+                >
+                  Lista de presença
+                </button>
+              )}
+            </>
           )}
         </div>
       </div>
 
+      {expandido && (
       <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-fatec-line pt-4 text-xs text-fatec-muted">
         {/* Evento simples (2026-09-24) não tem trabalho nem área temática —
             no lugar, mostra os inscritos mesmo sendo gratuito. */}
@@ -509,7 +546,9 @@ function CardEventoAdmin({
           </button>
         )}
       </div>
+      )}
 
+      {expandido && (
       <div className="flex flex-wrap gap-2">
         <AcaoEvento
           icone={ImageIcon}
@@ -581,6 +620,7 @@ function CardEventoAdmin({
           ]}
         />
       </div>
+      )}
     </div>
   );
 }
