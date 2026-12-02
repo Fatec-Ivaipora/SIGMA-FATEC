@@ -19,7 +19,7 @@ import {
   useMonitoriasSimplesDoAluno,
   type MonitorEvento,
 } from "@/lib/data/monitores";
-import { baixarCertificado } from "@/lib/baixarCertificado";
+import { baixarCertificado, baixarCertificadoBancaTCC } from "@/lib/baixarCertificado";
 import { tituloExibicao } from "@/lib/tituloTrabalho";
 
 /** Estado do botão de download isolado num componente próprio (2026-08-31)
@@ -80,6 +80,59 @@ function LinhaCertificado({
             Aguardando liberação
           </span>
         )}
+      </div>
+      {erro && (
+        <p className="rounded-xl bg-rose-50 px-4 py-2.5 text-sm text-rose-700">{erro}</p>
+      )}
+    </div>
+  );
+}
+
+/** Certificado de banca de TCC (2026-12-02, pedido explícito do usuário —
+ * "esse certificado de banca vai aparecer no perfil... do aluno ou alunos
+ * quando o certificado for liberado, dispara esse certificado pra eles").
+ * Antes o aluno não tinha NENHUMA forma de baixar isso sozinho — só existia
+ * um botão manual no admin (removido) e na tela do avaliador/orientador
+ * ("Minhas bancas"). Mesmo documento pros 3 membros da banca + aluno(s),
+ * ver CertificadoBancaTCCPDF/GET /api/certificados/banca-tcc — aqui só
+ * aparece depois de aprovado E liberado (avaliacoesBanca[].certificadoLiberado,
+ * ver "Liberar certificado" em lote em /trabalhos → Resultado). */
+function LinhaCertificadoBancaTCC({
+  trabalho,
+  evento,
+  baixando,
+  erro,
+  onBaixar,
+}: {
+  trabalho: Trabalho;
+  evento: Evento | undefined;
+  baixando: boolean;
+  erro: string | undefined;
+  onBaixar: () => void;
+}) {
+  return (
+    <div className="flex flex-col gap-2 rounded-2xl border border-fatec-line bg-white p-5">
+      <div className="flex items-center gap-4">
+        <span className="flex h-11 w-11 flex-none items-center justify-center rounded-xl bg-fatec-orange-100 text-fatec-orange-600">
+          <Award className="h-5 w-5" strokeWidth={1.75} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-medium text-fatec-navy-900">{tituloExibicao(trabalho.titulo)}</p>
+          <p className="text-sm text-fatec-muted">{evento?.nome ?? trabalho.eventoId}</p>
+        </div>
+        <button
+          type="button"
+          onClick={onBaixar}
+          disabled={baixando}
+          className="flex flex-none items-center gap-1.5 rounded-xl bg-fatec-orange-500 px-4 py-2 text-sm font-semibold text-white shadow-md shadow-fatec-orange-500/25 transition-colors hover:bg-fatec-orange-600 disabled:cursor-not-allowed disabled:bg-fatec-navy-100 disabled:text-fatec-muted disabled:shadow-none"
+        >
+          {baixando ? (
+            <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+          ) : (
+            <Download className="h-4 w-4" strokeWidth={1.75} />
+          )}
+          Baixar certificado
+        </button>
       </div>
       {erro && (
         <p className="rounded-xl bg-rose-50 px-4 py-2.5 text-sm text-rose-700">{erro}</p>
@@ -295,6 +348,16 @@ export default function AlunoCertificacoesPage() {
     setBaixandoId(null);
   }
 
+  async function baixarBancaTCC(trabalhoId: string) {
+    if (!user) return;
+    const chaveErro = `banca_${trabalhoId}`;
+    setErroId(null);
+    setBaixandoId(chaveErro);
+    const resultado = await baixarCertificadoBancaTCC(user, trabalhoId);
+    if (!resultado.ok) setErroId({ id: chaveErro, msg: resultado.erro });
+    setBaixandoId(null);
+  }
+
   const aceitos = trabalhos.filter((t) => t.status === "aceito");
   // certificadosLiberados filtra aqui (2026-09-30, pedido explícito do
   // usuário) — o item nem aparece na aba até a organização liberar; antes
@@ -309,8 +372,23 @@ export default function AlunoCertificacoesPage() {
     const inscricao = inscricoes.get(evento.id);
     return inscricao ? [{ evento, inscricao }] : [];
   });
+  // Certificado de banca de TCC (2026-12-02) — só aparece já aprovado E
+  // liberado (ver LinhaCertificadoBancaTCC acima); `avaliacoesBanca` já
+  // identifica a pessoa certa mesmo em dupla (alunoUid bate com o próprio
+  // uid, seja ele o autor principal ou um coautor confirmado).
+  const bancasTCCLiberadas = trabalhos.flatMap((t) => {
+    const minhaAvaliacao = t.avaliacoesBanca?.find((a) => a.alunoUid === user?.uid);
+    if (minhaAvaliacao?.statusFinal === "tcc_aprovado" && minhaAvaliacao.certificadoLiberado) {
+      return [t];
+    }
+    return [];
+  });
+
   const nadaAinda =
-    aceitos.length === 0 && monitorias.length === 0 && participacoes.length === 0;
+    aceitos.length === 0 &&
+    monitorias.length === 0 &&
+    participacoes.length === 0 &&
+    bancasTCCLiberadas.length === 0;
 
   if (carregando || !perfil) return null;
 
@@ -387,6 +465,16 @@ export default function AlunoCertificacoesPage() {
                     erroId?.id === `participante_${evento.id}` ? erroId.msg : undefined
                   }
                   onBaixar={() => baixarParticipacao(evento.id)}
+                />
+              ))}
+              {bancasTCCLiberadas.map((t) => (
+                <LinhaCertificadoBancaTCC
+                  key={t.id}
+                  trabalho={t}
+                  evento={eventos.find((e) => e.id === t.eventoId)}
+                  baixando={baixandoId === `banca_${t.id}`}
+                  erro={erroId?.id === `banca_${t.id}` ? erroId.msg : undefined}
+                  onBaixar={() => baixarBancaTCC(t.id)}
                 />
               ))}
             </div>
