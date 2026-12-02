@@ -19,10 +19,8 @@ import {
   Printer,
   Loader2,
   Megaphone,
-  Download,
   File,
 } from "lucide-react";
-import type { User } from "firebase/auth";
 import { serverTimestamp, writeBatch, doc, updateDoc, deleteField } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { Sidebar } from "@/components/Sidebar";
@@ -53,11 +51,7 @@ import {
   notificarAlteracaoAdmin,
 } from "@/lib/notificarEmail";
 import { tituloExibicao } from "@/lib/tituloTrabalho";
-import {
-  baixarCertificadosImpressao,
-  baixarPodioPorArea,
-  baixarCertificadoBancaTCC,
-} from "@/lib/baixarCertificado";
+import { baixarCertificadosImpressao, baixarPodioPorArea } from "@/lib/baixarCertificado";
 import { CRITERIOS_AVALIACAO, NOTAS_AVALIACAO } from "@/lib/criteriosAvaliacao";
 import {
   enviarParaResultadoTCC,
@@ -653,11 +647,9 @@ function ModalLancarNotaManual({
 function TrabalhosTCCView({
   evento,
   trabalhosDoEvento,
-  user,
 }: {
   evento: Evento;
   trabalhosDoEvento: Trabalho[];
-  user: User | null | undefined;
 }) {
   const [etapa, setEtapa] = usePersistido<EtapaTCC>("trabalhos_tcc_etapa", "inscricao");
   const [busca, setBusca] = usePersistido<string>("trabalhos_tcc_busca", "");
@@ -669,8 +661,6 @@ function TrabalhosTCCView({
   const [filtroAvaliacao, setFiltroAvaliacao] = usePersistido<
     "todos" | "avaliados" | "nao_avaliados"
   >("trabalhos_tcc_filtroAvaliacao", "todos");
-  const [baixandoId, setBaixandoId] = useState<string | null>(null);
-  const [erroBaixar, setErroBaixar] = useState<string | null>(null);
   // Liberar certificado EM LOTE (2026-12-02, pedido explícito do usuário —
   // "o botão liberar certificado tem que ficar em cima dessa seção, a
   // mesma linha da barra de busca... liberar certificado 34") — 1 botão só
@@ -726,18 +716,6 @@ function TrabalhosTCCView({
       setSelecionadosTCC(new Set());
     } finally {
       setEnviandoResultado(false);
-    }
-  }
-
-  async function handleBaixarCertificado(trabalhoId: string) {
-    if (!user) return;
-    setErroBaixar(null);
-    setBaixandoId(trabalhoId);
-    try {
-      const resultado = await baixarCertificadoBancaTCC(user, trabalhoId);
-      if (!resultado.ok) setErroBaixar(resultado.erro);
-    } finally {
-      setBaixandoId(null);
     }
   }
 
@@ -857,18 +835,6 @@ function TrabalhosTCCView({
       </div>
 
       <div className="mt-6 flex flex-wrap items-center gap-3">
-        {etapa === "resultado" && candidatosLiberarCertificado.length > 0 && (
-          <button
-            type="button"
-            onClick={handleLiberarCertificados}
-            disabled={liberandoCertificados}
-            className="rounded-xl bg-fatec-orange-500 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-fatec-orange-600 disabled:cursor-not-allowed disabled:bg-fatec-navy-100 disabled:text-fatec-muted"
-          >
-            {liberandoCertificados
-              ? "Liberando..."
-              : `Liberar certificado (${candidatosLiberarCertificado.length})`}
-          </button>
-        )}
         {etapa === "avaliacao" && chavesElegiveisVisiveis.length > 0 && (
           <label className="flex items-center gap-2 rounded-xl border border-fatec-line bg-white px-3 py-2.5 text-sm font-medium text-fatec-navy-900">
             <input
@@ -922,6 +888,18 @@ function TrabalhosTCCView({
           >
             {enviandoResultado ? "Enviando..." : "Enviar para resultado"}
             {selecionadosTCC.size > 0 && ` (${selecionadosTCC.size})`}
+          </button>
+        )}
+        {etapa === "resultado" && candidatosLiberarCertificado.length > 0 && (
+          <button
+            type="button"
+            onClick={handleLiberarCertificados}
+            disabled={liberandoCertificados}
+            className="ml-auto rounded-xl bg-fatec-orange-500 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-fatec-orange-600 disabled:cursor-not-allowed disabled:bg-fatec-navy-100 disabled:text-fatec-muted"
+          >
+            {liberandoCertificados
+              ? "Liberando..."
+              : `Liberar certificado (${candidatosLiberarCertificado.length})`}
           </button>
         )}
       </div>
@@ -1038,17 +1016,6 @@ function TrabalhosTCCView({
                   }
                 />
               )}
-              {etapa === "resultado" && avaliacao?.statusFinal === "tcc_aprovado" && (
-                <button
-                  type="button"
-                  onClick={() => handleBaixarCertificado(t.id)}
-                  disabled={baixandoId === t.id}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-fatec-line px-3 py-1.5 text-xs font-semibold text-fatec-navy-900 transition-colors hover:bg-fatec-navy-50 disabled:cursor-not-allowed disabled:text-fatec-muted"
-                >
-                  <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  {baixandoId === t.id ? "Gerando..." : "Certificado da banca"}
-                </button>
-              )}
               {/* Indicador só de leitura (2026-12-02) — a ação virou 1 botão
                   em lote no topo da aba ("Liberar certificado (N)"), não
                   mais por linha. */}
@@ -1071,7 +1038,6 @@ function TrabalhosTCCView({
           </p>
         )}
       </div>
-      {erroBaixar && <p className="mt-2 text-sm text-rose-600">{erroBaixar}</p>}
       {evento.cursoRestrito && evento.cursoRestrito.length > 0 && (
         <p className="mt-4 text-xs text-fatec-muted">
           Evento restrito ao{evento.cursoRestrito.length > 1 ? "s cursos de" : " curso de"}{" "}
@@ -2598,7 +2564,6 @@ export default function TrabalhosAdminPage() {
           <TrabalhosTCCView
             evento={eventoSelecionado}
             trabalhosDoEvento={trabalhos.filter((t) => t.eventoId === eventoSelecionado.id)}
-            user={user}
           />
         </div>
       </main>
