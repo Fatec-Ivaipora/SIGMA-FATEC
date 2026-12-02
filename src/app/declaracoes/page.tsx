@@ -28,6 +28,7 @@ import { useMonitoresDoEvento } from "@/lib/data/monitores";
 import {
   baixarCertificado,
   baixarCertificadoApresentacaoGrupo,
+  baixarCertificadoBancaTCC,
   baixarRelatorioCargoEvento,
 } from "@/lib/baixarCertificado";
 import {
@@ -65,7 +66,14 @@ import { tituloExibicao } from "@/lib/tituloTrabalho";
 // evento simples (os dois pagam/se inscrevem do mesmo jeito), os demais são
 // 1 por papel. Os filtros na tela só mostram os tipos que de fato existem
 // no evento selecionado, não a lista fixa dos 5 (ver tiposPresentes).
-type TipoCandidato = "aluno" | "avaliador" | "moderador" | "monitor" | "orientador";
+// "banca_tcc" (2026-12-02, pedido explícito do usuário — "todo evento
+// precisamos ter uma forma de acessar todos os certificados... certificado
+// com o nome do trabalho, o nome dos autores e o nome da banca, aí
+// podemos buscar por qualquer informação") — 1 entrada por trabalho (não
+// por pessoa, diferente dos outros tipos): é o MESMO documento pra
+// orientador/avaliadores/aluno(s), então 1 "Baixar PDF" só já serve pra
+// achar/reemitir pra qualquer um dos envolvidos.
+type TipoCandidato = "aluno" | "avaliador" | "moderador" | "monitor" | "orientador" | "banca_tcc";
 
 type CandidatoDocumento = {
   chaveLista: string;
@@ -93,6 +101,7 @@ const ROTULO_TIPO_FILTRO: Record<TipoCandidato, string> = {
   moderador: "Moderadores",
   monitor: "Monitores",
   orientador: "Orientadores",
+  banca_tcc: "Bancas de TCC",
 };
 
 // Relatório por cargo pra anexar ao MEC (2026-11-25) — só existe pra esses
@@ -255,6 +264,41 @@ function EmitirCertificado({
       });
     }
 
+    // Bancas de TCC (2026-12-02, pedido explícito do usuário) — 1 entrada
+    // por trabalho, cobrindo o MESMO certificado que orientador, os 2
+    // avaliadores e o(s) aluno(s) recebem (CertificadoBancaTCCPDF/GET
+    // /api/certificados/banca-tcc). "Resultado aprovado"/"Liberado" aqui
+    // refletem se ALGUM dos alunos confirmados já está aprovado/liberado
+    // (numa dupla, cada um pode estar num estado diferente — a tela mostra
+    // o resumo, não trava o preview por causa disso).
+    if (evento.tipo === "tcc") {
+      const trabalhosBancaTCC = trabalhos.filter(
+        (t) =>
+          t.eventoId === eventoId &&
+          t.bancaAvaliadores &&
+          t.bancaAvaliadores.length >= 2 &&
+          !!t.nomeOrientador,
+      );
+      for (const t of trabalhosBancaTCC) {
+        const autores = [t.alunoNome, ...(t.participantesNomes ?? [])].filter(Boolean);
+        const banca = [t.nomeOrientador, ...t.bancaAvaliadores!.map((a) => a.nome)].filter(Boolean) as string[];
+        const avaliacoes = t.avaliacoesBanca ?? [];
+        lista.push({
+          chaveLista: `banca_tcc_${t.id}`,
+          nome: autores.join(", "),
+          rotuloTipo: "Certificado de banca de TCC",
+          contexto: `${tituloExibicao(t.titulo)} · Banca: ${banca.join(", ")}`,
+          textoBusca: [tituloExibicao(t.titulo), ...autores, ...banca].join(" ").toLowerCase(),
+          tipo: "banca_tcc",
+          checks: [
+            { label: "Resultado aprovado", ok: avaliacoes.some((a) => a.statusFinal === "tcc_aprovado") },
+            { label: "Liberado pela organização", ok: avaliacoes.some((a) => a.certificadoLiberado) },
+          ],
+          gerar: () => baixarCertificadoBancaTCC(user, t.id),
+        });
+      }
+    }
+
     const avaliadores = new Map<string, string>();
     const moderadores = new Map<string, string>();
     for (const t of trabalhosDoEvento) {
@@ -330,7 +374,7 @@ function EmitirCertificado({
   // orientador, por exemplo, então não teria sentido oferecer um filtro que
   // sempre dá lista vazia.
   const tiposPresentes = (
-    ["aluno", "avaliador", "moderador", "monitor", "orientador"] as const
+    ["aluno", "avaliador", "moderador", "monitor", "orientador", "banca_tcc"] as const
   ).filter((tipo) => candidatos.some((c) => c.tipo === tipo));
 
   const termo = busca.trim().toLowerCase();
@@ -403,7 +447,9 @@ function EmitirCertificado({
             placeholder={
               evento?.tipo === "simples"
                 ? "Buscar por nome — participante ou monitor"
-                : "Buscar por nome — aluno, avaliador, moderador, monitor ou orientador"
+                : evento?.tipo === "tcc"
+                  ? "Buscar por título, autor, orientador ou avaliador"
+                  : "Buscar por nome — aluno, avaliador, moderador, monitor ou orientador"
             }
             className="w-full rounded-xl border border-fatec-line bg-white py-2.5 pl-10 pr-4 text-sm text-fatec-ink placeholder:text-fatec-muted/70 outline-none transition-colors focus:border-fatec-sky-600 disabled:cursor-not-allowed disabled:bg-fatec-navy-50"
           />
