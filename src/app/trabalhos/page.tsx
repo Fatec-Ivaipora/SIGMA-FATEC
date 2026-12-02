@@ -2549,16 +2549,18 @@ export default function TrabalhosAdminPage() {
             </div>
           </header>
 
-          <div className="flex flex-1 items-center justify-center px-6 py-20">
+          <div className="flex flex-1 justify-center px-6 pt-20 pb-16">
             {/* Destaque maior/mais bonito (2026-12-02, pedido explícito do
-                usuário — "essa mensagem pode ser maior com destaque nas
-                palavras Selecione um evento, pode usar o laranja"). */}
-            <div className="flex flex-col items-center gap-4 text-center">
-              <span className="flex h-20 w-20 items-center justify-center rounded-2xl bg-fatec-orange-100 text-fatec-orange-500">
-                <File className="h-9 w-9" strokeWidth={1.5} />
+                usuário — ícone/texto maiores ainda, e mais pra cima, "na
+                altura dos olhos" em vez de centralizado no meio da tela:
+                `items-center` no container viraram `pt-20` fixo acima, não
+                mais `items-center` (que descia demais em tela alta). */}
+            <div className="flex flex-col items-center gap-5 text-center">
+              <span className="flex h-28 w-28 items-center justify-center rounded-2xl bg-fatec-orange-100 text-fatec-orange-500">
+                <File className="h-14 w-14" strokeWidth={1.5} />
               </span>
-              <div className="flex flex-col items-center gap-1.5">
-                <p className="text-xl font-bold text-fatec-orange-500">Selecione um evento</p>
+              <div className="flex flex-col items-center gap-2">
+                <p className="text-2xl font-bold text-fatec-orange-500">Selecione um evento</p>
                 <p className="max-w-sm text-sm text-fatec-muted">
                   ativo ou encerrado para ver os trabalhos inscritos.
                 </p>
