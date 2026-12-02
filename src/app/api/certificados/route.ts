@@ -156,6 +156,7 @@ export async function GET(request: Request) {
         assinantes: resolverAssinantes(evento),
         dataAssinatura: hoje,
         logoCabecalhoId: evento.logoCertificadoId as string | undefined,
+        modeloIlustrado: !evento.tipo,
       }),
     );
     return new NextResponse(new Uint8Array(buffer), {
@@ -312,6 +313,7 @@ export async function GET(request: Request) {
         dataAssinatura: hoje,
         logoCabecalhoId: evento.logoCertificadoId as string | undefined,
         registroNumero: numero ?? undefined,
+        modeloIlustrado: !evento.tipo,
       }),
     );
 
@@ -498,6 +500,7 @@ export async function GET(request: Request) {
         dataAssinatura: hoje,
         logoCabecalhoId: evento.logoCertificadoId as string | undefined,
         registroNumero: numeroParticipante,
+        modeloIlustrado: !evento.tipo,
       }),
     );
 
@@ -610,6 +613,7 @@ export async function GET(request: Request) {
         assinantes: resolverAssinantes(evento),
         dataAssinatura: hoje,
         logoCabecalhoId: evento.logoCertificadoId as string | undefined,
+        modeloIlustrado: !evento.tipo,
       }),
     );
 
@@ -698,6 +702,7 @@ export async function GET(request: Request) {
       assinantes: resolverAssinantes(evento),
       dataAssinatura: hoje,
       logoCabecalhoId: evento.logoCertificadoId as string | undefined,
+      modeloIlustrado: !evento.tipo,
     }),
   );
 

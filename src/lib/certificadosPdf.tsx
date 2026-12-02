@@ -753,6 +753,12 @@ export type DadosDeclaracao = {
   // aparece nos exemplos reais" pra esses papéis, ver route.ts). Ausente =
   // sem a linha de registro, exatamente como já era antes.
   registroNumero?: number;
+  // Modelo visual (2026-12-02, corrigindo uma regressão real — ver
+  // comentário em PaginaDeclaracao abaixo). Default `false`/ausente = papel
+  // timbrado comum (logo por evento via logoCabecalhoId, igual sempre foi).
+  // `true` = mesmo fundo ilustrado do certificado de apresentação — só faz
+  // sentido pro evento que pediu isso (X MAC), nunca o padrão geral.
+  modeloIlustrado?: boolean;
 };
 
 /** Página única da declaração — extraída do antigo corpo de `DeclaracaoPDF`
@@ -771,16 +777,27 @@ function PaginaDeclaracao({
   cargaHoraria,
   assinantes,
   dataAssinatura,
+  logoCabecalhoId,
   registroNumero,
+  modeloIlustrado,
 }: DadosDeclaracao) {
-  // Mesmo "papel" (modelo visual) do certificado de apresentação (2026-11-28,
-  // pedido explícito do usuário — "tem que ser no mesmo papel de
-  // apresentação só que participação"): reaproveita estiloApresentacao
-  // inteiro (fundo, layout, assinaturas) em vez de ter um visual próprio —
-  // só o texto muda (sem título de trabalho, com carga horária). Por isso
-  // `logoCabecalhoId`/cabeçalho de credenciamento somem daqui: o certificado
-  // de apresentação também nunca teve essa opção, é só o fundo ilustrado.
-  return (
+  // Dois modelos visuais, não um só (2026-12-02, corrigindo uma regressão
+  // real — "você alterou os certificados dos outros eventos, fui baixar um
+  // certificado do evento da semana de medicina e está com o modelo da
+  // mac. cada evento tem seu próprio tipo de certificado e declaração").
+  // Em 2026-11-30 (pedido explícito do usuário, mas só pensado pra X MAC —
+  // "tem que ser no mesmo papel de apresentação só que participação")
+  // esse componente passou a reaproveitar estiloApresentacao (fundo
+  // ilustrado da MAC) incondicionalmente pra QUALQUER evento — quebrou o
+  // logoCabecalhoId por evento (ex.: MED FATEC na Semana de Medicina), que
+  // ficou morto em silêncio. `modeloIlustrado` (resolvido pelo chamador a
+  // partir de evento.tipo, ver GET /api/certificados) restaura o padrão:
+  // só o evento que pediu o visual de apresentação (ausente de `tipo`, ou
+  // seja, X MAC) usa o fundo ilustrado; qualquer outro ("simples", "tcc")
+  // volta pro papel timbrado comum, igual PaginaCertificadoBancaTCC abaixo
+  // já usa pro certificado de banca de TCC.
+  if (modeloIlustrado) {
+    return (
       <Page size="A4" orientation="landscape" style={estiloApresentacao.page}>
         <Image fixed src={FUNDO_APRESENTACAO} style={estiloApresentacao.fundo} />
         <View style={estiloApresentacao.conteudo}>
@@ -815,6 +832,71 @@ function PaginaDeclaracao({
           </Text>
         )}
       </Page>
+    );
+  }
+
+  const logoDoEvento = logoCabecalhoId ? LOGO_CABECALHO[logoCabecalhoId] : undefined;
+  return (
+    <Page size="A4" wrap={false} style={estiloDeclaracao.page}>
+      <View style={estiloDeclaracao.cabecalho}>
+        {logoDoEvento ? (
+          <Image src={logoDoEvento} style={estiloDeclaracao.logoCabecalho} />
+        ) : (
+          <Image src={LOGO_PADRAO} style={estiloDeclaracao.logoCabecalhoPadrao} />
+        )}
+        <Text style={estiloDeclaracao.textoCredenciamento}>
+          Mantida pela União de Ensino Superior do Vale do Ivaí Ltda -
+          UNESVI{"\n"}
+          Credenciamento EaD - Portaria n° 874 de 28 de novembro de 2025
+          {"\n"}
+          Recredenciamento - Portaria n° 878 de 28 de novembro de 2025
+        </Text>
+      </View>
+
+      <Text style={estiloDeclaracao.titulo}>DECLARAÇÃO</Text>
+
+      <Text style={estiloDeclaracao.corpo}>
+        Declaramos para os devidos fins que{" "}
+        <Text style={estiloDeclaracao.negrito}>{nome.toUpperCase()}</Text>, participou na
+        qualidade de{" "}
+        <Text style={estiloDeclaracao.negrito}>{PAPEL_TEXTO[papel]}</Text>{" "}
+        na <Text style={estiloDeclaracao.negrito}>{eventoNome}</Text>, da
+        Faculdade de Tecnologia do Vale do Ivaí – FATEC. O evento foi{" "}
+        {formatarPeriodoRealizacao(dataRealizacao, dataRealizacaoFim)}, com
+        carga horária de {String(cargaHoraria).padStart(2, "0")} horas.
+      </Text>
+
+      <Text style={estiloDeclaracao.fechamento}>
+        Por ser expressão da verdade, firmamos a presente.
+      </Text>
+
+      <Text style={estiloDeclaracao.data}>
+        Ivaiporã, {formatarDataExtenso(dataAssinatura)}
+      </Text>
+
+      {registroNumero !== undefined && (
+        <Text style={estiloDeclaracao.registro}>
+          REGISTRO SOB O N° {registroNumero}, LIVRO N° 01
+        </Text>
+      )}
+
+      <View style={estiloDeclaracao.assinaturas}>
+        {assinantes.map((a) => (
+          <BlocoAssinatura
+            key={a.id}
+            imagem={IMAGEM_POR_ASSINANTE[a.id]}
+            nome={a.nome}
+            cargo={a.cargo}
+            estilos={estiloDeclaracao}
+          />
+        ))}
+      </View>
+
+      <Text style={estiloDeclaracao.rodape}>
+        Avenida Brasil, 45 - Fone (43) 3472-0201 - CEP 86870-000 - Ivaiporã
+        /Paraná{"\n"}www.fatecivaipora.com.br
+      </Text>
+    </Page>
   );
 }
 
