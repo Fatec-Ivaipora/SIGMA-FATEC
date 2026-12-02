@@ -678,6 +678,12 @@ function TrabalhosTCCView({
   const [filtroAvaliacao, setFiltroAvaliacao] = usePersistido<
     "todos" | "avaliados" | "nao_avaliados"
   >("trabalhos_tcc_filtroAvaliacao", "todos");
+  // Filtro aprovado/reprovado (2026-12-02, pedido explícito do usuário) — só
+  // faz sentido na aba Resultado, já que é onde a tag Aprovado/Reprovado
+  // aparece (regra automática pela média, ver NOTA_MINIMA_APROVACAO_TCC).
+  const [filtroResultado, setFiltroResultado] = usePersistido<
+    "todos" | "aprovados" | "reprovados"
+  >("trabalhos_tcc_filtroResultado", "todos");
   // Liberar certificado EM LOTE (2026-12-02, pedido explícito do usuário —
   // "o botão liberar certificado tem que ficar em cima dessa seção, a
   // mesma linha da barra de busca... liberar certificado 34") — 1 botão só
@@ -753,6 +759,23 @@ function TrabalhosTCCView({
         ? contagemAvaliados
         : linhasDaAvaliacao.length - contagemAvaliados;
 
+  // Contagem por filtro aprovado/reprovado (2026-12-02, pedido explícito do
+  // usuário), mesmo espírito do filtro avaliado/não avaliado acima — sempre
+  // sobre a aba Resultado inteira, ignorando a busca por texto.
+  const linhasDoResultado = useMemo(
+    () => todasAsLinhas.filter((l) => etapaDaLinha(l) === "resultado"),
+    [todasAsLinhas],
+  );
+  const contagemAprovados = linhasDoResultado.filter(
+    (l) => l.avaliacao?.statusFinal === "tcc_aprovado",
+  ).length;
+  const contagemFiltroResultado = (f: "todos" | "aprovados" | "reprovados") =>
+    f === "todos"
+      ? linhasDoResultado.length
+      : f === "aprovados"
+        ? contagemAprovados
+        : linhasDoResultado.length - contagemAprovados;
+
   const exibidos = useMemo(() => {
     const termo = busca.trim().toLowerCase();
     return todasAsLinhas
@@ -762,6 +785,11 @@ function TrabalhosTCCView({
         const avaliado = (l.avaliacao?.notas.length ?? 0) === 3;
         return filtroAvaliacao === "avaliados" ? avaliado : !avaliado;
       })
+      .filter((l) => {
+        if (etapa !== "resultado" || filtroResultado === "todos") return true;
+        const aprovado = l.avaliacao?.statusFinal === "tcc_aprovado";
+        return filtroResultado === "aprovados" ? aprovado : !aprovado;
+      })
       .filter(
         (l) =>
           !termo ||
@@ -770,7 +798,7 @@ function TrabalhosTCCView({
           (l.trabalho.nomeOrientador ?? "").toLowerCase().includes(termo),
       )
       .sort((a, b) => momentoEnvio(b.trabalho) - momentoEnvio(a.trabalho));
-  }, [todasAsLinhas, etapa, busca, filtroAvaliacao]);
+  }, [todasAsLinhas, etapa, busca, filtroAvaliacao, filtroResultado]);
 
   // Elegíveis pro botão "Liberar certificado" em lote (2026-12-02) — só
   // aprovado (nunca reprovado) e ainda não liberado, dentro do que está
@@ -823,6 +851,7 @@ function TrabalhosTCCView({
                   setEtapa(e.key);
                   setSelecionadosTCC(new Set());
                   setFiltroAvaliacao("todos");
+                  setFiltroResultado("todos");
                 }}
                 style={{
                   clipPath:
@@ -892,6 +921,30 @@ function TrabalhosTCCView({
                 }`}
               >
                 {f.label} ({contagemFiltroAvaliacao(f.valor)})
+              </button>
+            ))}
+          </div>
+        )}
+        {etapa === "resultado" && (
+          <div className="flex gap-1 rounded-xl bg-fatec-navy-50 p-1">
+            {(
+              [
+                { valor: "todos" as const, label: "Todos" },
+                { valor: "aprovados" as const, label: "Aprovados" },
+                { valor: "reprovados" as const, label: "Reprovados" },
+              ]
+            ).map((f) => (
+              <button
+                key={f.valor}
+                type="button"
+                onClick={() => setFiltroResultado(f.valor)}
+                className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors ${
+                  filtroResultado === f.valor
+                    ? "bg-white text-fatec-navy-900 shadow-sm"
+                    : "text-fatec-muted hover:text-fatec-navy-900"
+                }`}
+              >
+                {f.label} ({contagemFiltroResultado(f.valor)})
               </button>
             ))}
           </div>
