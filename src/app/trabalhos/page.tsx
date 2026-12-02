@@ -66,6 +66,7 @@ import {
 // admin lançar em nome de outra pessoa.
 import { FormularioNotaBanca } from "@/app/avaliador/banca/page";
 import { analisarEmpatesPorArea, STATUS_JA_AVALIADO } from "@/lib/analiseEmpate";
+import { normalizarBusca, TextoComDestaque } from "@/lib/destaqueBusca";
 
 type Etapa =
   | "submissao"
@@ -777,7 +778,12 @@ function TrabalhosTCCView({
         : linhasDoResultado.length - contagemAprovados;
 
   const exibidos = useMemo(() => {
-    const termo = busca.trim().toLowerCase();
+    // Busca ignorando acento (2026-12-02, pedido explícito do usuário —
+    // orientador/avaliador "não acha" quando o termo digitado vem sem
+    // acento e o nome guardado tem) e agora também por avaliador da banca
+    // (antes só titulo/aluno/orientador) — vale pras duas etapas
+    // (Avaliação e Resultado), já que a banca é a mesma nas duas.
+    const termo = normalizarBusca(busca.trim());
     return todasAsLinhas
       .filter((l) => etapaDaLinha(l) === etapa)
       .filter((l) => {
@@ -793,9 +799,12 @@ function TrabalhosTCCView({
       .filter(
         (l) =>
           !termo ||
-          l.trabalho.titulo.toLowerCase().includes(termo) ||
-          l.alunoNome.toLowerCase().includes(termo) ||
-          (l.trabalho.nomeOrientador ?? "").toLowerCase().includes(termo),
+          normalizarBusca(l.trabalho.titulo).includes(termo) ||
+          normalizarBusca(l.alunoNome).includes(termo) ||
+          normalizarBusca(l.trabalho.nomeOrientador ?? "").includes(termo) ||
+          (l.trabalho.bancaAvaliadores ?? []).some((a) =>
+            normalizarBusca(a.nome ?? "").includes(termo),
+          ),
       )
       .sort((a, b) => momentoEnvio(b.trabalho) - momentoEnvio(a.trabalho));
   }, [todasAsLinhas, etapa, busca, filtroAvaliacao, filtroResultado]);
@@ -897,7 +906,7 @@ function TrabalhosTCCView({
           <input
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
-            placeholder="Buscar por título, aluno ou orientador"
+            placeholder="Buscar por título, aluno, orientador ou avaliador"
             className="min-w-0 flex-1 bg-transparent text-sm text-fatec-ink placeholder:text-fatec-muted/70 outline-none"
           />
         </div>
@@ -1021,10 +1030,11 @@ function TrabalhosTCCView({
               )}
               <div className="min-w-0">
               <p className="truncate text-sm font-medium text-fatec-navy-900">
-                {tituloExibicao(t.titulo)}
+                <TextoComDestaque texto={tituloExibicao(t.titulo)} termo={busca} />
               </p>
               <p className="truncate text-xs text-fatec-muted">
-                {alunoNome} · orientador(a): {t.nomeOrientador ?? "—"}
+                <TextoComDestaque texto={alunoNome} termo={busca} /> · orientador(a):{" "}
+                <TextoComDestaque texto={t.nomeOrientador ?? "—"} termo={busca} />
               </p>
               {etapa === "avaliacao" && (
                 <p className="mt-0.5 text-xs text-fatec-muted">
@@ -1039,9 +1049,19 @@ function TrabalhosTCCView({
                         );
                         return horario ? `, ${horario}` : "";
                       })()}
-                      {t.bancaAvaliadores?.length
-                        ? ` · ${t.bancaAvaliadores.map((a) => a.nome).join(", ")}`
-                        : ""}
+                      {t.bancaAvaliadores?.length ? (
+                        <>
+                          {" · "}
+                          {t.bancaAvaliadores.map((a, i, arr) => (
+                            <span key={a.uid}>
+                              <TextoComDestaque texto={a.nome} termo={busca} />
+                              {i < arr.length - 1 ? ", " : ""}
+                            </span>
+                          ))}
+                        </>
+                      ) : (
+                        ""
+                      )}
                       {" · "}
                       <BadgeNotasBanca
                         trabalho={t}

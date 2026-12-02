@@ -42,6 +42,7 @@ import {
 import { useMonitoriasSimplesDoAluno } from "@/lib/data/monitores";
 import { useSuplentesDoEvento } from "@/lib/data/suplentes";
 import { periodosDoEvento, rotuloPeriodo } from "@/lib/periodosPresenca";
+import { normalizarBusca, TextoComDestaque } from "@/lib/destaqueBusca";
 import { baixarGradeEnsalamentoPdf, baixarGradeBancaPdf } from "@/lib/baixarCertificado";
 import {
   diasDoIntervalo,
@@ -845,20 +846,20 @@ function EnsalamentoBancaView({
   // Busca (2026-12-02, pedido explícito do usuário — "precisamos de uma
   // barra de pesquisa que pesquise por titulo nome do aluno nome do
   // orientador e nome dos avaliadores para facilitar") — mesmo padrão
-  // `.toLowerCase().includes()` já usado em trabalhos/page.tsx.
+  // `.toLowerCase().includes()` já usado em trabalhos/page.tsx, mas
+  // ignorando acento (normalizarBusca) pra não falhar quando o termo
+  // digitado vem sem acento e o nome guardado tem.
   const [buscaBanca, setBuscaBanca] = useState("");
   const trabalhosFiltrados = useMemo(() => {
-    const termo = buscaBanca.trim().toLocaleLowerCase("pt-BR");
+    const termo = normalizarBusca(buscaBanca.trim());
     if (!termo) return trabalhosOrdenados;
     return trabalhosOrdenados.filter((t) => {
       const nomesAlunos = [t.alunoNome, ...(t.participantesNomes ?? [])];
       return (
-        (t.titulo ?? "").toLocaleLowerCase("pt-BR").includes(termo) ||
-        nomesAlunos.some((nome) => (nome ?? "").toLocaleLowerCase("pt-BR").includes(termo)) ||
-        (t.nomeOrientador ?? "").toLocaleLowerCase("pt-BR").includes(termo) ||
-        (t.bancaAvaliadores ?? []).some((a) =>
-          (a.nome ?? "").toLocaleLowerCase("pt-BR").includes(termo),
-        )
+        normalizarBusca(t.titulo ?? "").includes(termo) ||
+        nomesAlunos.some((nome) => normalizarBusca(nome ?? "").includes(termo)) ||
+        normalizarBusca(t.nomeOrientador ?? "").includes(termo) ||
+        (t.bancaAvaliadores ?? []).some((a) => normalizarBusca(a.nome ?? "").includes(termo))
       );
     });
   }, [trabalhosOrdenados, buscaBanca]);
@@ -1441,16 +1442,26 @@ function EnsalamentoBancaView({
                 {/* TCC em dupla (2026-11-25, achado real — "só vejo o nome
                     da Karla... tem que ter o nome de ambas") — junta o
                     autor principal com os outros autores já confirmados. */}
-                {[t.alunoNome, ...(t.participantesNomes ?? [])].filter(Boolean).join(", ")}
+                {[t.alunoNome, ...(t.participantesNomes ?? [])]
+                  .filter((nome): nome is string => Boolean(nome))
+                  .map((nome, i, arr) => (
+                    <span key={nome}>
+                      <TextoComDestaque texto={nome} termo={buscaBanca} />
+                      {i < arr.length - 1 ? ", " : ""}
+                    </span>
+                  ))}
               </p>
               <p className="truncate text-xs text-fatec-muted">
-                Orientador(a): {t.nomeOrientador ?? "—"}
+                Orientador(a):{" "}
+                <TextoComDestaque texto={t.nomeOrientador ?? "—"} termo={buscaBanca} />
               </p>
               {/* Título do trabalho (2026-11-30, pedido explícito do
                   usuário — "embaixo poderia ter o título do trabalho
                   também"). */}
               {t.titulo && (
-                <p className="truncate text-xs text-fatec-muted">{tituloExibicao(t.titulo)}</p>
+                <p className="truncate text-xs text-fatec-muted">
+                  <TextoComDestaque texto={tituloExibicao(t.titulo)} termo={buscaBanca} />
+                </p>
               )}
             </div>
 
@@ -1479,7 +1490,16 @@ function EnsalamentoBancaView({
                       </span>
                     </div>
                     <span className="text-xs text-fatec-muted">
-                      {t.bancaAvaliadores?.map((a) => a.nome).join(", ") || "sem avaliadores"}
+                      {t.bancaAvaliadores?.length ? (
+                        t.bancaAvaliadores.map((a, i, arr) => (
+                          <span key={a.uid}>
+                            <TextoComDestaque texto={a.nome} termo={buscaBanca} />
+                            {i < arr.length - 1 ? ", " : ""}
+                          </span>
+                        ))
+                      ) : (
+                        "sem avaliadores"
+                      )}
                     </span>
                   </div>
                 ) : (
