@@ -503,14 +503,21 @@ function RelatoriosContent() {
             </div>
           </header>
 
-          <div className="flex flex-1 items-center justify-center px-6 py-16">
-            <div className="flex flex-col items-center gap-3 text-center">
-              <span className="flex h-16 w-16 items-center justify-center rounded-full bg-fatec-navy-50 text-fatec-navy-800">
-                <File className="h-7 w-7" strokeWidth={1.75} />
+          <div className="flex flex-1 items-center justify-center px-6 py-20">
+            {/* Destaque maior/mais bonito (2026-12-02, pedido explícito do
+                usuário — "essa mensagem pode ser maior com destaque nas
+                palavras Selecione um evento, pode usar o laranja"), mesmo
+                padrão visual do early return análogo em trabalhos/page.tsx. */}
+            <div className="flex flex-col items-center gap-4 text-center">
+              <span className="flex h-20 w-20 items-center justify-center rounded-2xl bg-fatec-orange-100 text-fatec-orange-500">
+                <File className="h-9 w-9" strokeWidth={1.5} />
               </span>
-              <p className="max-w-sm text-sm text-fatec-muted">
-                Selecione um evento ativo ou encerrado para ver o relatório.
-              </p>
+              <div className="flex flex-col items-center gap-1.5">
+                <p className="text-xl font-bold text-fatec-orange-500">Selecione um evento</p>
+                <p className="max-w-sm text-sm text-fatec-muted">
+                  ativo ou encerrado para ver o relatório.
+                </p>
+              </div>
             </div>
           </div>
         </div>
