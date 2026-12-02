@@ -510,49 +510,63 @@ function BadgeNotasBanca({
   const feitos = roster.filter((p) => notaPorUid.has(p.uid)).length;
   const completo = roster.length > 0 && feitos === total;
 
-  // Aberto/fechado por JS, não só CSS :hover (2026-12-01, achado real do
-  // usuário testando: "quando eu passo o mouse o tooltip abre, mas quando
-  // levo o mouse ele fecha" — o gap entre o texto e o balão, só com
-  // group-hover, fecha antes de dar tempo de mover até lá pra clicar num
-  // nome). Sair do texto OU do balão agenda fechar em 1s; entrar em
-  // QUALQUER um dos dois (ainda dentro do segundo) cancela o fechamento —
-  // só fecha de verdade se o mouse ficar fora dos dois por 1s inteiro.
+  // Clique para abrir, não mais hover com atraso pra fechar (2026-12-02,
+  // pedido explícito do usuário — o delay de 1s pra dar tempo de clicar num
+  // nome também deixava o balão "poluindo a tela" quando ele só passava o
+  // mouse de leitura e seguia em frente). Referência: Radix UI/WAI-ARIA APG
+  // tratam isso como dois padrões distintos — Tooltip (hover, conteúdo não
+  // interativo, fecha sozinho) vs. Popover (clique, pode ter botões dentro,
+  // só fecha com clique fora ou Esc). Como este balão tem nomes clicáveis
+  // dentro, ele é um Popover, não um Tooltip — por isso dependia de uma
+  // corrida contra o temporizador. Clique elimina a corrida de vez.
   const [aberto, setAberto] = useState(false);
-  const fecharTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  function cancelarFechar() {
-    if (fecharTimeoutRef.current) clearTimeout(fecharTimeoutRef.current);
-    setAberto(true);
-  }
-  function agendarFechar() {
-    if (fecharTimeoutRef.current) clearTimeout(fecharTimeoutRef.current);
-    fecharTimeoutRef.current = setTimeout(() => setAberto(false), 1000);
-  }
-  useEffect(() => () => {
-    if (fecharTimeoutRef.current) clearTimeout(fecharTimeoutRef.current);
-  }, []);
+  const containerRef = useRef<HTMLSpanElement | null>(null);
+  useEffect(() => {
+    if (!aberto) return;
+    function aoClicarFora(e: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setAberto(false);
+      }
+    }
+    function aoTeclarEsc(e: KeyboardEvent) {
+      if (e.key === "Escape") setAberto(false);
+    }
+    document.addEventListener("mousedown", aoClicarFora);
+    document.addEventListener("keydown", aoTeclarEsc);
+    return () => {
+      document.removeEventListener("mousedown", aoClicarFora);
+      document.removeEventListener("keydown", aoTeclarEsc);
+    };
+  }, [aberto]);
 
   return (
-    <span
-      className="relative inline-block"
-      onMouseEnter={cancelarFechar}
-      onMouseLeave={agendarFechar}
-    >
-      {notaFinalParaExibir != null ? (
-        <span
-          className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
-            notaFinalParaExibir >= NOTA_MINIMA_APROVACAO_TCC
-              ? "bg-emerald-50 text-emerald-700"
-              : "bg-rose-50 text-rose-700"
-          }`}
-        >
-          {notaFinalParaExibir >= NOTA_MINIMA_APROVACAO_TCC ? "Aprovado" : "Reprovado"} (
-          {notaFinalParaExibir.toFixed(1)})
-        </span>
-      ) : (
-        <span className={completo ? "font-semibold text-emerald-600" : "font-semibold text-red-600"}>
-          {feitos}/{total} notas lançadas
-        </span>
-      )}
+    <span className="relative inline-block" ref={containerRef}>
+      <button
+        type="button"
+        onClick={() => setAberto((v) => !v)}
+        disabled={roster.length === 0}
+        aria-expanded={aberto}
+        className="disabled:cursor-default"
+      >
+        {notaFinalParaExibir != null ? (
+          <span
+            className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+              notaFinalParaExibir >= NOTA_MINIMA_APROVACAO_TCC
+                ? "bg-emerald-50 text-emerald-700"
+                : "bg-rose-50 text-rose-700"
+            }`}
+          >
+            {notaFinalParaExibir >= NOTA_MINIMA_APROVACAO_TCC ? "Aprovado" : "Reprovado"} (
+            {notaFinalParaExibir.toFixed(1)})
+          </span>
+        ) : (
+          <span
+            className={`underline decoration-dotted underline-offset-2 ${completo ? "font-semibold text-emerald-600" : "font-semibold text-red-600"}`}
+          >
+            {feitos}/{total} notas lançadas
+          </span>
+        )}
+      </button>
       {roster.length > 0 && aberto && (
         <span className="absolute bottom-full left-1/2 z-20 mb-1.5 flex w-56 -translate-x-1/2 flex-col gap-1 rounded-lg border border-fatec-line bg-white p-2.5 text-left shadow-lg">
           {roster.map((p) => {
@@ -568,7 +582,10 @@ function BadgeNotasBanca({
               <button
                 key={p.uid}
                 type="button"
-                onClick={() => onClicarMembro(p)}
+                onClick={() => {
+                  onClicarMembro(p);
+                  setAberto(false);
+                }}
                 title={`Lançar/corrigir nota em nome de ${p.nome}`}
                 className={`flex items-center justify-between gap-2 rounded px-1 py-0.5 text-xs transition-colors hover:bg-fatec-navy-50 ${classeTexto}`}
               >
