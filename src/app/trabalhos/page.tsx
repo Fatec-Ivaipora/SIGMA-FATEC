@@ -59,7 +59,12 @@ import {
   baixarCertificadoBancaTCC,
 } from "@/lib/baixarCertificado";
 import { CRITERIOS_AVALIACAO, NOTAS_AVALIACAO } from "@/lib/criteriosAvaliacao";
-import { enviarParaResultadoTCC, type AvaliacaoBancaAluno } from "@/lib/data/bancas";
+import {
+  enviarParaResultadoTCC,
+  liberarCertificadoBancaTCC,
+  NOTA_MINIMA_APROVACAO_TCC,
+  type AvaliacaoBancaAluno,
+} from "@/lib/data/bancas";
 // Reaproveitado (2026-12-01, pedido explícito do usuário — "lançar manual
 // pro professor caso aconteça alguma coisa") — mesmo formulário de critérios
 // que o avaliador usa pra se autoavaliar; `uid`/`meuNome` já eram props
@@ -484,6 +489,7 @@ function BadgeNotasBanca({
   trabalho,
   avaliacao,
   onClicarMembro,
+  notaFinalParaExibir,
 }: {
   trabalho: Trabalho;
   avaliacao?: AvaliacaoBancaAluno;
@@ -492,6 +498,12 @@ function BadgeNotasBanca({
   // papel pra ali") — lançar/corrigir manualmente em nome de quem não vai
   // lançar sozinho no sistema.
   onClicarMembro?: (membro: { uid: string; nome: string }) => void;
+  // Modo "Resultado" (2026-12-02, pedido explícito do usuário — "não quero
+  // o botão aprovar e reprovado, quero criar uma regra... se eu passar o
+  // mouse em cima da nota eu consigo ver o nome do professor e a nota que
+  // ele deu"): quando informado, troca o gatilho "X/3 notas lançadas" por
+  // uma tag colorida Aprovado/Reprovado — mesmo tooltip de quem deu o quê.
+  notaFinalParaExibir?: number;
 }) {
   const roster = [
     ...(trabalho.orientadorUid
@@ -531,9 +543,22 @@ function BadgeNotasBanca({
       onMouseEnter={cancelarFechar}
       onMouseLeave={agendarFechar}
     >
-      <span className={completo ? "font-semibold text-emerald-600" : "font-semibold text-red-600"}>
-        {feitos}/{total} notas lançadas
-      </span>
+      {notaFinalParaExibir != null ? (
+        <span
+          className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+            notaFinalParaExibir >= NOTA_MINIMA_APROVACAO_TCC
+              ? "bg-emerald-50 text-emerald-700"
+              : "bg-rose-50 text-rose-700"
+          }`}
+        >
+          {notaFinalParaExibir >= NOTA_MINIMA_APROVACAO_TCC ? "Aprovado" : "Reprovado"} (
+          {notaFinalParaExibir.toFixed(1)})
+        </span>
+      ) : (
+        <span className={completo ? "font-semibold text-emerald-600" : "font-semibold text-red-600"}>
+          {feitos}/{total} notas lançadas
+        </span>
+      )}
       {roster.length > 0 && aberto && (
         <span className="absolute bottom-full left-1/2 z-20 mb-1.5 flex w-56 -translate-x-1/2 flex-col gap-1 rounded-lg border border-fatec-line bg-white p-2.5 text-left shadow-lg">
           {roster.map((p) => {
@@ -629,12 +654,10 @@ function TrabalhosTCCView({
   evento,
   trabalhosDoEvento,
   user,
-  onDecidirResultado,
 }: {
   evento: Evento;
   trabalhosDoEvento: Trabalho[];
   user: User | null | undefined;
-  onDecidirResultado: (trabalho: Trabalho, alunoUid: string, aprovado: boolean) => void;
 }) {
   const [etapa, setEtapa] = usePersistido<EtapaTCC>("trabalhos_tcc_etapa", "inscricao");
   const [busca, setBusca] = usePersistido<string>("trabalhos_tcc_busca", "");
@@ -648,6 +671,20 @@ function TrabalhosTCCView({
   >("trabalhos_tcc_filtroAvaliacao", "todos");
   const [baixandoId, setBaixandoId] = useState<string | null>(null);
   const [erroBaixar, setErroBaixar] = useState<string | null>(null);
+  // Liberar certificado por aluno (2026-12-02, pedido explícito do usuário
+  // — "liberar certificado dos alunos igual na mac, mas não podemos
+  // liberar pra quem está com a nota menor 69") — o botão nem aparece pra
+  // quem foi reprovado, ver condição na linha mais abaixo.
+  const [liberandoCertId, setLiberandoCertId] = useState<string | null>(null);
+  async function handleLiberarCertificado(trabalho: Trabalho, alunoUid: string) {
+    const chave = `${trabalho.id}::${alunoUid}`;
+    setLiberandoCertId(chave);
+    try {
+      await liberarCertificadoBancaTCC(trabalho, alunoUid);
+    } finally {
+      setLiberandoCertId(null);
+    }
+  }
   // Envio em lote pra Resultado (2026-11-24, pedido explícito do usuário —
   // "igual na MAC, seleciona os trabalhos e envia pra resultado só os que
   // estão com as 3 notas; quem falta nota fica banca agendada, não pode
@@ -955,10 +992,26 @@ function TrabalhosTCCView({
               </div>
             </div>
             <div className="flex flex-none flex-wrap items-center gap-2">
+              {/* Aprovado/Reprovado automático pela média, sem botão
+                  (2026-12-02, pedido explícito do usuário — "não quero o
+                  botão aprovar e reprovado, quero criar uma regra") — mesmo
+                  componente/tooltip de "X/3 notas lançadas" na aba
+                  Avaliação, só que em modo tag. */}
               {etapa === "resultado" && avaliacao?.notaFinal != null && (
-                <span className="rounded-full bg-fatec-navy-50 px-2.5 py-1 text-xs font-semibold text-fatec-navy-800">
-                  Nota final: {avaliacao.notaFinal.toFixed(1)}
-                </span>
+                <BadgeNotasBanca
+                  trabalho={t}
+                  avaliacao={avaliacao}
+                  notaFinalParaExibir={avaliacao.notaFinal}
+                  onClicarMembro={(membro) =>
+                    setLancandoManual({
+                      trabalho: t,
+                      alunoUid,
+                      alunoNome,
+                      membro,
+                      notasExistentes: avaliacao?.notas.find((n) => n.uid === membro.uid)?.notas,
+                    })
+                  }
+                />
               )}
               {etapa === "resultado" && avaliacao?.statusFinal === "tcc_aprovado" && (
                 <button
@@ -971,25 +1024,29 @@ function TrabalhosTCCView({
                   {baixandoId === t.id ? "Gerando..." : "Certificado da banca"}
                 </button>
               )}
-              {etapa === "resultado" && avaliacao?.statusFinal === "tcc_avaliado" && (
-                <>
+              {/* Liberar certificado POR ALUNO (2026-12-02, pedido explícito
+                  do usuário — "liberar certificado dos alunos igual na mac,
+                  mas não podemos liberar pra quem está com a nota menor
+                  69") — nem aparece pra reprovado, a régua é a mesma de
+                  NOTA_MINIMA_APROVACAO_TCC (7,0). */}
+              {etapa === "resultado" &&
+                avaliacao?.statusFinal === "tcc_aprovado" &&
+                (avaliacao.certificadoLiberado ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">
+                    <Check className="h-3.5 w-3.5" strokeWidth={2} />
+                    Certificado liberado
+                  </span>
+                ) : (
                   <button
                     type="button"
-                    onClick={() => onDecidirResultado(t, alunoUid, true)}
-                    className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-100"
+                    onClick={() => handleLiberarCertificado(t, alunoUid)}
+                    disabled={liberandoCertId === `${t.id}::${alunoUid}`}
+                    className="rounded-full bg-fatec-orange-500 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-fatec-orange-600 disabled:cursor-not-allowed disabled:bg-fatec-navy-100 disabled:text-fatec-muted"
                   >
-                    Aprovar
+                    {liberandoCertId === `${t.id}::${alunoUid}` ? "Liberando..." : "Liberar certificado"}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => onDecidirResultado(t, alunoUid, false)}
-                    className="rounded-full bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100"
-                  >
-                    Reprovar
-                  </button>
-                </>
-              )}
-              <StatusBadge status={statusExibido} />
+                ))}
+              {etapa !== "resultado" && <StatusBadge status={statusExibido} />}
             </div>
           </div>
           );
@@ -2372,26 +2429,6 @@ export default function TrabalhosAdminPage() {
     setSelecionados(new Set());
   }
 
-  // Aprovar/reprovar UM ALUNO de um TCC (2026-11-16, por aluno desde
-  // 2026-11-27 — numa dupla, cada um tem seu próprio resultado, um pode
-  // ser aprovado e o outro reprovado) — admin decide olhando a notaFinal
-  // já calculada (média das 3 notas da banca PRA ESSE ALUNO, ver fase de
-  // rubrica que preenche isso), sem nota de corte automática por enquanto.
-  // Sem e-mail de notificação ainda (2026-11-16) — /api/mail/trabalho-status
-  // só conhece os tipos de MAC; TCC ganha um tipo próprio numa fase
-  // seguinte, se o usuário pedir.
-  async function decidirResultadoTCC(trabalho: Trabalho, alunoUid: string, aprovado: boolean) {
-    const avaliacoesBanca = (trabalho.avaliacoesBanca ?? []).map((a) =>
-      a.alunoUid === alunoUid
-        ? { ...a, statusFinal: aprovado ? ("tcc_aprovado" as const) : ("tcc_reprovado" as const) }
-        : a,
-    );
-    await updateDoc(doc(db, "trabalhos", trabalho.id), {
-      avaliacoesBanca,
-      atualizadoEm: serverTimestamp(),
-    });
-  }
-
   if (carregando || !perfil) return null;
 
   // Nenhum evento selecionado (2026-11-28, pedido explícito do usuário —
@@ -2548,7 +2585,6 @@ export default function TrabalhosAdminPage() {
             evento={eventoSelecionado}
             trabalhosDoEvento={trabalhos.filter((t) => t.eventoId === eventoSelecionado.id)}
             user={user}
-            onDecidirResultado={decidirResultadoTCC}
           />
         </div>
       </main>

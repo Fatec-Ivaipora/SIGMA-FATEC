@@ -63,6 +63,30 @@ export async function GET(request: Request) {
       return NextResponse.json({ erro: "Sem permissão." }, { status: 403 });
     }
 
+    // Liberação por aluno (2026-12-02, pedido explícito do usuário —
+    // "liberar certificado dos alunos igual na mac"). Só trava quando quem
+    // está baixando é o PRÓPRIO aluno/participante (não orientador,
+    // avaliador nem staff — esses continuam podendo conferir o documento a
+    // qualquer momento, igual já era antes). Ver liberarCertificadoBancaTCC
+    // em src/lib/data/bancas.ts.
+    const participantesUids = (trabalho.participantesUids as string[] | undefined) ?? [];
+    const ehAluno = trabalho.alunoUid === uid || participantesUids.includes(uid);
+    const ehStaff =
+      chamador?.papel === "admin" ||
+      (chamador?.papel === "organizacao" &&
+        !!(chamador?.eventosPermitidos as string[] | undefined)?.includes(trabalho.eventoId));
+    if (ehAluno && !ehStaff) {
+      const avaliacoesBanca =
+        (trabalho.avaliacoesBanca as { alunoUid: string; certificadoLiberado?: boolean }[] | undefined) ?? [];
+      const minhaAvaliacao = avaliacoesBanca.find((a) => a.alunoUid === uid);
+      if (!minhaAvaliacao?.certificadoLiberado) {
+        return NextResponse.json(
+          { erro: "Seu certificado ainda não foi liberado pela organização." },
+          { status: 400 },
+        );
+      }
+    }
+
     const bancaAvaliadores = (trabalho.bancaAvaliadores as { uid: string; nome: string }[] | undefined) ?? [];
     if (bancaAvaliadores.length < 2 || !trabalho.nomeOrientador) {
       return NextResponse.json({ erro: "A banca desse trabalho ainda não está completa." }, { status: 400 });

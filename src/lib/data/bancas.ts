@@ -661,6 +661,12 @@ export async function salvarOverflowBanca(overflow: OverflowBanca[]) {
   }
 }
 
+// Nota mínima de aprovação da banca de TCC (2026-12-02, pedido explícito do
+// usuário — "se o trabalho teve uma média <70 ele fica com a tag verde,
+// >69 reprovado... tag vermelha" — a régua é 0-10, não 0-100; o pedido do
+// usuário bate com o critério acadêmico padrão de nota mínima 7,0/10,0).
+export const NOTA_MINIMA_APROVACAO_TCC = 7;
+
 /** Envio em lote da Avaliação pra Resultado (2026-11-24, pedido explícito
  * do usuário — "não pode ter só o botão aprovar/reprovar direto, tem que
  * ter um 'enviar para resultado' igual na MAC, selecionando em lote só
@@ -668,9 +674,15 @@ export async function salvarOverflowBanca(overflow: OverflowBanca[]) {
  * em src/lib/data/trabalhos.ts) — numa dupla, cada aluno pode ser enviado
  * pra Resultado em momentos diferentes, independente do outro. A tela
  * (TrabalhosTCCView, trabalhos/page.tsx) só deixa selecionar quem já tem
- * `avaliacao.notas.length === 3` — essa função confia nisso e só grava o
- * `statusFinal`, não revalida. Agrupa por trabalho (2+ alunos selecionados
- * do MESMO trabalho viram 1 update só, não 2). */
+ * `avaliacao.notas.length === 3` — essa função confia nisso.
+ *
+ * Aprovado/reprovado automático pela média (2026-12-02, pedido explícito do
+ * usuário — "não quero o botão aprovar e reprovado, quero criar uma
+ * regra"): `notaFinal` já vem pronto de `salvarNotaBanca` assim que a 3ª
+ * nota chega, então aqui é só comparar com NOTA_MINIMA_APROVACAO_TCC — não
+ * existe mais decisão manual nem o status intermediário "tcc_avaliado" pra
+ * quem for enviado a partir de agora. Agrupa por trabalho (2+ alunos
+ * selecionados do MESMO trabalho viram 1 update só, não 2). */
 export async function enviarParaResultadoTCC(
   selecoes: { trabalho: Trabalho; alunoUid: string }[],
 ) {
@@ -685,7 +697,15 @@ export async function enviarParaResultadoTCC(
     const batch = writeBatch(db);
     for (const { trabalho, alunoUids } of entradas.slice(i, i + OPERACOES_POR_LOTE)) {
       const avaliacoesBanca = (trabalho.avaliacoesBanca ?? []).map((a) =>
-        alunoUids.has(a.alunoUid) ? { ...a, statusFinal: "tcc_avaliado" as const } : a,
+        alunoUids.has(a.alunoUid)
+          ? {
+              ...a,
+              statusFinal:
+                (a.notaFinal ?? 0) >= NOTA_MINIMA_APROVACAO_TCC
+                  ? ("tcc_aprovado" as const)
+                  : ("tcc_reprovado" as const),
+            }
+          : a,
       );
       batch.update(doc(db, "trabalhos", trabalho.id), {
         avaliacoesBanca,
@@ -694,6 +714,23 @@ export async function enviarParaResultadoTCC(
     }
     await batch.commit();
   }
+}
+
+/** Libera o certificado de banca POR ALUNO (2026-12-02, pedido explícito do
+ * usuário — "liberar certificado dos alunos igual na mac, mas não podemos
+ * liberar pra quem está com a nota menor 69"). A trava de verdade (nota
+ * mínima) é checada na TELA antes de chamar isso (desabilita o botão) E no
+ * servidor (GET /api/certificados/banca-tcc, pra quando quem baixa é o
+ * próprio aluno) — essa função em si só grava o campo, confia em quem
+ * chamou já ter validado. */
+export async function liberarCertificadoBancaTCC(trabalho: Trabalho, alunoUid: string) {
+  const avaliacoesBanca = (trabalho.avaliacoesBanca ?? []).map((a) =>
+    a.alunoUid === alunoUid ? { ...a, certificadoLiberado: true } : a,
+  );
+  await updateDoc(doc(db, "trabalhos", trabalho.id), {
+    avaliacoesBanca,
+    atualizadoEm: serverTimestamp(),
+  });
 }
 
 /** Ajuste manual pós-geração (2026-11-16, mesmo espírito de moverTrabalho em

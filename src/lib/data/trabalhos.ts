@@ -264,6 +264,12 @@ export type Trabalho = {
     }[];
     notaFinal?: number;
     statusFinal?: "tcc_avaliado" | "tcc_aprovado" | "tcc_reprovado";
+    // Liberação do certificado de banca POR ALUNO (2026-12-02, pedido
+    // explícito do usuário — "liberar certificado dos alunos igual na mac,
+    // mas não podemos liberar pra quem está com a nota menor 69"). Mesmo
+    // espírito de Trabalho.certificadoLiberado (MAC), só que por pessoa
+    // dentro da dupla, já que aprovação/reprovação também é por pessoa aqui.
+    certificadoLiberado?: boolean;
   }[];
 };
 
