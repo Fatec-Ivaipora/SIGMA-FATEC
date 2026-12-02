@@ -61,7 +61,7 @@ import {
 import { CRITERIOS_AVALIACAO, NOTAS_AVALIACAO } from "@/lib/criteriosAvaliacao";
 import {
   enviarParaResultadoTCC,
-  liberarCertificadoBancaTCC,
+  liberarCertificadosBancaTCC,
   NOTA_MINIMA_APROVACAO_TCC,
   type AvaliacaoBancaAluno,
 } from "@/lib/data/bancas";
@@ -671,18 +671,20 @@ function TrabalhosTCCView({
   >("trabalhos_tcc_filtroAvaliacao", "todos");
   const [baixandoId, setBaixandoId] = useState<string | null>(null);
   const [erroBaixar, setErroBaixar] = useState<string | null>(null);
-  // Liberar certificado por aluno (2026-12-02, pedido explícito do usuário
-  // — "liberar certificado dos alunos igual na mac, mas não podemos
-  // liberar pra quem está com a nota menor 69") — o botão nem aparece pra
-  // quem foi reprovado, ver condição na linha mais abaixo.
-  const [liberandoCertId, setLiberandoCertId] = useState<string | null>(null);
-  async function handleLiberarCertificado(trabalho: Trabalho, alunoUid: string) {
-    const chave = `${trabalho.id}::${alunoUid}`;
-    setLiberandoCertId(chave);
+  // Liberar certificado EM LOTE (2026-12-02, pedido explícito do usuário —
+  // "o botão liberar certificado tem que ficar em cima dessa seção, a
+  // mesma linha da barra de busca... liberar certificado 34") — 1 botão só
+  // no topo da aba Resultado, cobrindo todo mundo aprovado (nunca
+  // reprovado) que ainda não foi liberado, dentro do que está visível
+  // (respeita a busca, igual "Enviar para resultado" acima).
+  const [liberandoCertificados, setLiberandoCertificados] = useState(false);
+  async function handleLiberarCertificados() {
+    if (candidatosLiberarCertificado.length === 0) return;
+    setLiberandoCertificados(true);
     try {
-      await liberarCertificadoBancaTCC(trabalho, alunoUid);
+      await liberarCertificadosBancaTCC(candidatosLiberarCertificado);
     } finally {
-      setLiberandoCertId(null);
+      setLiberandoCertificados(false);
     }
   }
   // Envio em lote pra Resultado (2026-11-24, pedido explícito do usuário —
@@ -775,6 +777,17 @@ function TrabalhosTCCView({
       .sort((a, b) => momentoEnvio(b.trabalho) - momentoEnvio(a.trabalho));
   }, [todasAsLinhas, etapa, busca, filtroAvaliacao]);
 
+  // Elegíveis pro botão "Liberar certificado" em lote (2026-12-02) — só
+  // aprovado (nunca reprovado) e ainda não liberado, dentro do que está
+  // exibido agora (etapa já vem filtrada por `exibidos`, busca também).
+  // Sem useMemo de propósito (2026-12-02, achado real — o React Compiler
+  // não conseguia preservar a memoização aqui, "Existing memoization could
+  // not be preserved"); a lista já vem pequena (e `exibidos` em si já é
+  // memoizado), recalcular isso a cada render é barato.
+  const candidatosLiberarCertificado = exibidos
+    .filter((l) => l.avaliacao?.statusFinal === "tcc_aprovado" && !l.avaliacao?.certificadoLiberado)
+    .map((l) => ({ trabalho: l.trabalho, alunoUid: l.alunoUid }));
+
   // "Selecionar todos" (2026-11-30, pedido explícito do usuário — "pra eu
   // não ter que selecionar os 48 um a um") — só marca quem já tem as 3
   // notas (mesmo critério do checkbox de cada linha, que fica desabilitado
@@ -844,6 +857,18 @@ function TrabalhosTCCView({
       </div>
 
       <div className="mt-6 flex flex-wrap items-center gap-3">
+        {etapa === "resultado" && candidatosLiberarCertificado.length > 0 && (
+          <button
+            type="button"
+            onClick={handleLiberarCertificados}
+            disabled={liberandoCertificados}
+            className="rounded-xl bg-fatec-orange-500 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-fatec-orange-600 disabled:cursor-not-allowed disabled:bg-fatec-navy-100 disabled:text-fatec-muted"
+          >
+            {liberandoCertificados
+              ? "Liberando..."
+              : `Liberar certificado (${candidatosLiberarCertificado.length})`}
+          </button>
+        )}
         {etapa === "avaliacao" && chavesElegiveisVisiveis.length > 0 && (
           <label className="flex items-center gap-2 rounded-xl border border-fatec-line bg-white px-3 py-2.5 text-sm font-medium text-fatec-navy-900">
             <input
@@ -1024,28 +1049,17 @@ function TrabalhosTCCView({
                   {baixandoId === t.id ? "Gerando..." : "Certificado da banca"}
                 </button>
               )}
-              {/* Liberar certificado POR ALUNO (2026-12-02, pedido explícito
-                  do usuário — "liberar certificado dos alunos igual na mac,
-                  mas não podemos liberar pra quem está com a nota menor
-                  69") — nem aparece pra reprovado, a régua é a mesma de
-                  NOTA_MINIMA_APROVACAO_TCC (7,0). */}
+              {/* Indicador só de leitura (2026-12-02) — a ação virou 1 botão
+                  em lote no topo da aba ("Liberar certificado (N)"), não
+                  mais por linha. */}
               {etapa === "resultado" &&
                 avaliacao?.statusFinal === "tcc_aprovado" &&
-                (avaliacao.certificadoLiberado ? (
+                avaliacao.certificadoLiberado && (
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">
                     <Check className="h-3.5 w-3.5" strokeWidth={2} />
                     Certificado liberado
                   </span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => handleLiberarCertificado(t, alunoUid)}
-                    disabled={liberandoCertId === `${t.id}::${alunoUid}`}
-                    className="rounded-full bg-fatec-orange-500 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-fatec-orange-600 disabled:cursor-not-allowed disabled:bg-fatec-navy-100 disabled:text-fatec-muted"
-                  >
-                    {liberandoCertId === `${t.id}::${alunoUid}` ? "Liberando..." : "Liberar certificado"}
-                  </button>
-                ))}
+                )}
               {etapa !== "resultado" && <StatusBadge status={statusExibido} />}
             </div>
           </div>

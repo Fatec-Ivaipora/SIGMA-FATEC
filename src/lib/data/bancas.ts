@@ -716,21 +716,41 @@ export async function enviarParaResultadoTCC(
   }
 }
 
-/** Libera o certificado de banca POR ALUNO (2026-12-02, pedido explícito do
- * usuário — "liberar certificado dos alunos igual na mac, mas não podemos
- * liberar pra quem está com a nota menor 69"). A trava de verdade (nota
- * mínima) é checada na TELA antes de chamar isso (desabilita o botão) E no
- * servidor (GET /api/certificados/banca-tcc, pra quando quem baixa é o
- * próprio aluno) — essa função em si só grava o campo, confia em quem
- * chamou já ter validado. */
-export async function liberarCertificadoBancaTCC(trabalho: Trabalho, alunoUid: string) {
-  const avaliacoesBanca = (trabalho.avaliacoesBanca ?? []).map((a) =>
-    a.alunoUid === alunoUid ? { ...a, certificadoLiberado: true } : a,
-  );
-  await updateDoc(doc(db, "trabalhos", trabalho.id), {
-    avaliacoesBanca,
-    atualizadoEm: serverTimestamp(),
-  });
+/** Libera o certificado de banca EM LOTE, por aluno (2026-12-02, pedido
+ * explícito do usuário — "o botão liberar certificado tem que ficar em
+ * cima dessa seção, a mesma linha da barra de busca... liberar certificado
+ * 34 quer dizer que se eu clicar ali os 34 vão receber o certificado" —
+ * virou 1 botão em lote em vez de um por linha, igual `enviarParaResultadoTCC`
+ * acima). É o MESMO certificado pra avaliadores/orientador e pro(s)
+ * aluno(s) do trabalho (CertificadoBancaTCCPDF) — só o download do PRÓPRIO
+ * aluno é travado por esse campo (ver GET /api/certificados/banca-tcc);
+ * orientador/avaliador/staff sempre puderam baixar, isso não muda. A trava
+ * de verdade (nota mínima) é checada na TELA antes de montar `selecoes`
+ * (só aparecem/contam os aprovados) — essa função confia nisso. Agrupa por
+ * trabalho (2+ alunos selecionados do MESMO trabalho viram 1 update só). */
+export async function liberarCertificadosBancaTCC(
+  selecoes: { trabalho: Trabalho; alunoUid: string }[],
+) {
+  const porTrabalho = new Map<string, { trabalho: Trabalho; alunoUids: Set<string> }>();
+  for (const s of selecoes) {
+    const atual = porTrabalho.get(s.trabalho.id) ?? { trabalho: s.trabalho, alunoUids: new Set<string>() };
+    atual.alunoUids.add(s.alunoUid);
+    porTrabalho.set(s.trabalho.id, atual);
+  }
+  const entradas = [...porTrabalho.values()];
+  for (let i = 0; i < entradas.length; i += OPERACOES_POR_LOTE) {
+    const batch = writeBatch(db);
+    for (const { trabalho, alunoUids } of entradas.slice(i, i + OPERACOES_POR_LOTE)) {
+      const avaliacoesBanca = (trabalho.avaliacoesBanca ?? []).map((a) =>
+        alunoUids.has(a.alunoUid) ? { ...a, certificadoLiberado: true } : a,
+      );
+      batch.update(doc(db, "trabalhos", trabalho.id), {
+        avaliacoesBanca,
+        atualizadoEm: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  }
 }
 
 /** Ajuste manual pós-geração (2026-11-16, mesmo espírito de moverTrabalho em
