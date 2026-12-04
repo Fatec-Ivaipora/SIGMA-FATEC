@@ -2,8 +2,9 @@
 
 import { Award, ClipboardCheck, GraduationCap, LayoutGrid } from "lucide-react";
 import { Sidebar } from "@/components/Sidebar";
+import { AlternadorCargo } from "@/components/AlternadorCargo";
 import { useRequireAuth } from "@/lib/useRequireAuth";
-import { temPapel } from "@/lib/auth";
+import { temPapel, temCargoDuplo, ROTA_POR_PAPEL } from "@/lib/auth";
 
 /** "Lobby" de quem foi cadastrado como "Professor" (2026-11-27, pedido
  * explícito do usuário — "cadastrar a pessoa somente e aí ele cai em um
@@ -66,6 +67,14 @@ export default function ProfessorPage() {
 
       <div className="flex flex-1 flex-col overflow-x-hidden md:h-screen md:overflow-y-auto">
         <header className="border-b border-fatec-line bg-white px-6 py-5 md:px-10">
+          {temCargoDuplo(perfil) && (
+            <AlternadorCargo
+              labelPrimario={perfil.papel === "admin" ? "Admin" : "Organização"}
+              hrefPrimario={ROTA_POR_PAPEL[perfil.papel]}
+              hrefSecundario="/professor"
+              ativo="secundario"
+            />
+          )}
           <h1 className="text-xl font-bold tracking-[-0.01em] text-fatec-navy-900">
             Olá, {perfil.nome.split(" ")[0]}
           </h1>

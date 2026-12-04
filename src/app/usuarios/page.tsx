@@ -67,8 +67,19 @@ const PAPEIS_AVALIACAO_VISIVEIS = PAPEIS_AVALIACAO.filter((p) => p !== "orientad
 // EDIÇÃO de quem já existe. Função própria em vez de meter "professor"
 // dentro de PAPEIS_COM_AREA — aquela constante também decide o formulário
 // de CRIAR, que deve continuar sem nenhuma seção extra pra "professor".
+// Admin/organização (2026-12-04, pedido explícito do usuário — cargo duplo,
+// ver temCargoDuplo em src/lib/auth.tsx) também podem ganhar capacidade de
+// avaliação, tratados igual ao cargo "professor" aqui — eventosPermitidos de
+// organização continua funcionando do mesmo jeito (mesmo campo
+// atribuicoesEventos), só que agora o mesmo evento pode também valer como
+// "onde ela avalia", se marcar algum papel em "Também atua como" abaixo.
 function podeGanharEventoDepois(papel: Papel): boolean {
-  return PAPEIS_COM_AREA.includes(papel) || papel === "professor";
+  return (
+    PAPEIS_COM_AREA.includes(papel) ||
+    papel === "professor" ||
+    papel === "admin" ||
+    papel === "organizacao"
+  );
 }
 
 export default function UsuariosPage() {
@@ -733,7 +744,7 @@ export default function UsuariosPage() {
                       {souAdmin && (
                         <td className="px-6 py-4">
                           <div className="flex items-center justify-end gap-1">
-                            {(podeGanharEventoDepois(u.papel) || u.papel === "organizacao") && (
+                            {podeGanharEventoDepois(u.papel) && (
                               <button
                                 type="button"
                                 aria-label={`Editar eventos de ${u.nome}`}
@@ -1168,9 +1179,13 @@ export default function UsuariosPage() {
         title={`Eventos de ${editando?.nome ?? ""}`}
       >
         <p className="-mt-2 mb-5 text-sm text-fatec-muted">
-          {editando && podeGanharEventoDepois(editando.papel)
-            ? "Eventos em que esta pessoa avalia trabalhos, e as áreas temáticas designadas em cada um."
-            : "Eventos que esta organização enxerga — trabalhos, relatórios e áreas temáticas de outros eventos ficam ocultos para ela."}
+          {editando?.papel === "admin"
+            ? "Admin já enxerga/administra todos os eventos — atribua um aqui só se ela também vai avaliar trabalhos nele (marque o papel em \"Também atua como\" abaixo)."
+            : editando?.papel === "organizacao"
+              ? "Eventos que esta organização enxerga e administra — trabalhos, relatórios e áreas temáticas de outros eventos ficam ocultos para ela. Se ela também avalia trabalhos num desses eventos, marque o papel em \"Também atua como\" abaixo."
+              : editando && podeGanharEventoDepois(editando.papel)
+                ? "Eventos em que esta pessoa avalia trabalhos, e as áreas temáticas designadas em cada um."
+                : ""}
         </p>
 
         {editando && podeGanharEventoDepois(editando.papel) && (
@@ -1183,7 +1198,9 @@ export default function UsuariosPage() {
                   do cadastro/edição de quem já é avaliador/moderador, pedido
                   de 2026-10-07, mas não fazia sentido esconder de quem ainda
                   não é nada). */}
-              {(editando.papel === "professor" ? PAPEIS_AVALIACAO : PAPEIS_AVALIACAO_VISIVEIS)
+              {(["professor", "admin", "organizacao"].includes(editando.papel)
+                ? PAPEIS_AVALIACAO
+                : PAPEIS_AVALIACAO_VISIVEIS)
                 .filter((p) => p !== editando.papel)
                 .map((p) => (
                 <label key={p} className="flex items-center gap-2.5 text-sm text-fatec-ink">

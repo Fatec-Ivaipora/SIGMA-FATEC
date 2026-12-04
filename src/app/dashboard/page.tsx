@@ -4,7 +4,9 @@ import { useMemo } from "react";
 import Link from "next/link";
 import { Calendar, FileText, Users, ArrowRight } from "lucide-react";
 import { Sidebar } from "@/components/Sidebar";
+import { AlternadorCargo } from "@/components/AlternadorCargo";
 import { NAV_ADMIN } from "@/lib/navAdmin";
+import { temCargoDuplo } from "@/lib/auth";
 import { useRequireAuth } from "@/lib/useRequireAuth";
 import { useEventos } from "@/lib/data/eventos";
 import { useTrabalhos } from "@/lib/data/trabalhos";
@@ -52,6 +54,14 @@ export default function DashboardPage() {
 
       <div className="flex flex-1 flex-col overflow-x-hidden md:h-screen md:overflow-y-auto">
         <header className="flex flex-col gap-1 border-b border-fatec-line bg-white px-6 py-5 md:px-10">
+          {temCargoDuplo(perfil) && (
+            <AlternadorCargo
+              labelPrimario={perfil.papel === "admin" ? "Admin" : "Organização"}
+              hrefPrimario="/dashboard"
+              hrefSecundario="/professor"
+              ativo="primario"
+            />
+          )}
           <h1 className="text-xl font-bold tracking-[-0.01em] text-fatec-navy-900">
             Bem-vindo(a), {perfil.nome}
           </h1>

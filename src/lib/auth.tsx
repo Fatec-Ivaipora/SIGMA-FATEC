@@ -128,6 +128,23 @@ export function souOrganizadorAtivo(
   return eventoId ? ativos.includes(eventoId) : ativos.length > 0;
 }
 
+/** Conta com 2 cargos (2026-12-04, pedido explícito do usuário — caso da
+ * Mariana Sismeiro, que precisou de 2 contas: uma admin, outra avaliadora/
+ * orientadora, porque não dava pra acumular isso numa conta só). Uma conta
+ * "admin"/"organizacao" que também tem capacidade de avaliação atribuída
+ * (papeisAvaliacao, ver PAPEIS_AVALIACAO acima — avaliador/orientador/
+ * moderador "moram dentro" do cargo Professor) ganha uma segunda aba de
+ * acesso, a de Professor (/professor), sem precisar de uma segunda conta.
+ * É só navegação/menu (ver AlternadorCargo) — o acesso de verdade já existe
+ * nos dois sentidos antes disso: temPapel já lê papeisAvaliacao não importa
+ * qual seja o papel primário. */
+export function temCargoDuplo(perfil: PerfilUsuario | null | undefined): boolean {
+  return (
+    (perfil?.papel === "admin" || perfil?.papel === "organizacao") &&
+    (perfil?.papeisAvaliacao?.length ?? 0) > 0
+  );
+}
+
 type AuthState = {
   user: User | null;
   perfil: PerfilUsuario | null;
