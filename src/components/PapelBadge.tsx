@@ -43,11 +43,19 @@ const PAPEL_META: Record<Papel, { label: string; text: string; bg: string }> = {
 export function PapelBadge({
   papel,
   papeisAvaliacao,
+  cargoDuplo,
 }: {
   papel: Papel;
   // Papéis extras combinados (2026-08-26, ver PAPEIS_AVALIACAO em
   // src/lib/auth.tsx) — mostrados como badges menores ao lado do principal.
   papeisAvaliacao?: PapelAvaliacao[];
+  // Cargo duplo explícito (2026-12-04, achado real do usuário — "tenho 2
+  // cargos professor e admin agora, mas a tag minha só tá admin, acho que
+  // deveria ter 2" — ver temCargoDuplo em src/lib/auth.tsx). Não vem de
+  // papeisAvaliacao (pode estar vazio, só com acessoProfessor) nem é um dos
+  // 3 combináveis — por isso é um prop à parte, não mais um item de
+  // `papeisAvaliacao`.
+  cargoDuplo?: boolean;
 }) {
   const meta = PAPEL_META[papel];
   const extras = (papeisAvaliacao ?? []).filter((p) => p !== papel);
@@ -67,6 +75,13 @@ export function PapelBadge({
           + {PAPEL_META[p].label}
         </span>
       ))}
+      {cargoDuplo && (
+        <span
+          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${PAPEL_META.professor.bg} ${PAPEL_META.professor.text}`}
+        >
+          + Professor
+        </span>
+      )}
     </span>
   );
 }

@@ -21,7 +21,7 @@ import { PapelBadge } from "@/components/PapelBadge";
 import { NAV_ADMIN } from "@/lib/navAdmin";
 import { useRequireAuth } from "@/lib/useRequireAuth";
 import type { AtribuicaoEvento, Papel, PapelAvaliacao } from "@/lib/auth";
-import { PAPEIS_AVALIACAO } from "@/lib/auth";
+import { PAPEIS_AVALIACAO, temCargoDuplo } from "@/lib/auth";
 import { PAPEL_META } from "@/components/PapelBadge";
 import { useEventos, removerModeradorDoEvento } from "@/lib/data/eventos";
 import {
@@ -196,11 +196,18 @@ export default function UsuariosPage() {
   // aparecia filtrando pela categoria secundária (2026-11-05, achado real
   // do usuário). Troca pra useUsuariosPorPapelCombinavel nesses 3 papéis —
   // ver comentário lá.
-  const refinandoCombinavel = !temBusca && PAPEIS_COMBINAVEIS.includes(filtro as Papel);
+  // "professor" entra aqui também (2026-12-04, achado real do usuário —
+  // "se eu pesquisar em professor deveria aparecer também"): conta admin/
+  // organizacao com cargo duplo (ver temCargoDuplo) tem papel PRIMÁRIO
+  // diferente de "professor", então a paginação normal (where("papel","==",
+  // "professor")) nunca ia achar ela — mesmo motivo de avaliador/orientador/
+  // moderador acima, resolvido com a mesma função (ver lá).
+  const refinandoCombinavel =
+    !temBusca && (PAPEIS_COMBINAVEIS.includes(filtro as Papel) || filtro === "professor");
   const paginado = useUsuariosPaginado(filtro);
   const busca1 = useBuscaUsuarios(busca);
   const alunosCompletos = useAlunosCompletos(refinandoAluno);
-  const combinaveis = useUsuariosPorPapelCombinavel(filtro as PapelAvaliacao, refinandoCombinavel);
+  const combinaveis = useUsuariosPorPapelCombinavel(filtro as Papel, refinandoCombinavel);
   const usuarios = temBusca
     ? busca1.resultado
     : refinandoAluno
@@ -252,7 +259,8 @@ export default function UsuariosPage() {
         filtro === "todos" ||
         u.papel === filtro ||
         (PAPEIS_COMBINAVEIS.includes(filtro as Papel) &&
-          !!u.papeisAvaliacao?.includes(filtro as PapelAvaliacao));
+          !!u.papeisAvaliacao?.includes(filtro as PapelAvaliacao)) ||
+        (filtro === "professor" && temCargoDuplo(u));
       const bateVinculo =
         filtro !== "aluno" ||
         filtroVinculo === "todos" ||
@@ -850,7 +858,11 @@ export default function UsuariosPage() {
                       <td className="px-6 py-4 font-medium text-fatec-navy-900">{u.nome}</td>
                       <td className="px-6 py-4 text-fatec-muted">{u.email}</td>
                       <td className="px-6 py-4">
-                        <PapelBadge papel={u.papel} papeisAvaliacao={u.papeisAvaliacao} />
+                        <PapelBadge
+                          papel={u.papel}
+                          papeisAvaliacao={u.papeisAvaliacao}
+                          cargoDuplo={temCargoDuplo(u)}
+                        />
                         <p className="mt-1 text-xs text-fatec-muted">{rotuloUltimoAcesso(u.uid)}</p>
                         {u.papel === "aluno" && (
                           <p className="mt-1 text-xs text-fatec-muted">

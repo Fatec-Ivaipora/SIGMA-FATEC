@@ -18,7 +18,7 @@ import {
   type QueryDocumentSnapshot,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
-import { PAPEIS_AVALIACAO, type AtribuicaoEvento, type Papel, type PapelAvaliacao, type PerfilUsuario } from "@/lib/auth";
+import { PAPEIS_AVALIACAO, temCargoDuplo, type AtribuicaoEvento, type Papel, type PapelAvaliacao, type PerfilUsuario } from "@/lib/auth";
 
 export type UsuarioRegistro = {
   uid: string;
@@ -244,8 +244,16 @@ export const PAPEIS_COMBINAVEIS: Papel[] = ["avaliador", "orientador", "moderado
  * useUsuarios() — zero risco de índice faltando) e filtra em memória por
  * `papel === alvo || papeisAvaliacao?.includes(alvo)`. Só ativa nesses 3
  * papéis (população pequena, bem diferente de "Aluno" — motivo original da
- * paginação, ver useUsuariosPaginado) e só quando `ativo`. */
-export function useUsuariosPorPapelCombinavel(papel: PapelAvaliacao, ativo: boolean) {
+ * paginação, ver useUsuariosPaginado) e só quando `ativo`.
+ *
+ * "professor" entra pelo mesmo motivo (2026-12-04, achado real do usuário —
+ * "se eu pesquisar em professor deveria aparecer também"): conta admin/
+ * organizacao com cargo duplo (ver temCargoDuplo em auth.tsx) tem papel
+ * PRIMÁRIO diferente de "professor" — não dá pra tratar igual
+ * avaliador/orientador/moderador (papeisAvaliacao?.includes("professor")
+ * nem faz sentido, "professor" não é um PapelAvaliacao), por isso o branch
+ * separado abaixo. */
+export function useUsuariosPorPapelCombinavel(papel: Papel, ativo: boolean) {
   const [usuarios, setUsuarios] = useState<UsuarioRegistro[]>([]);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -260,7 +268,11 @@ export function useUsuariosPorPapelCombinavel(papel: PapelAvaliacao, ativo: bool
         if (cancelado) return;
         const todos = snap.docs.map((d) => ({ uid: d.id, ...d.data() }) as UsuarioRegistro);
         const filtrados = todos
-          .filter((u) => u.papel === papel || u.papeisAvaliacao?.includes(papel))
+          .filter((u) =>
+            papel === "professor"
+              ? u.papel === "professor" || temCargoDuplo(u)
+              : u.papel === papel || u.papeisAvaliacao?.includes(papel as PapelAvaliacao),
+          )
           .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
         setUsuarios(filtrados);
         setErro(null);
