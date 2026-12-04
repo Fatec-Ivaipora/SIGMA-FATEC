@@ -65,6 +65,12 @@ export type PerfilUsuario = {
   // eventos/page.tsx) toda vez que a pessoa entra/sai da comissão ou o
   // evento encerra/reabre — mesmo espírito de eventosPermitidos acima.
   eventosOrganizadosAtivos?: string[];
+  // Cargo duplo explícito (2026-12-04, pedido explícito do usuário — "não me
+  // deu a opção de colocar a minha conta como professor"): dá acesso à aba
+  // /professor pra uma conta admin/organizacao mesmo com papeisAvaliacao
+  // vazio (sem precisar já ter evento/avaliação nenhuma atribuída) — ver
+  // temCargoDuplo abaixo, que combina isso com papeisAvaliacao.
+  acessoProfessor?: boolean;
   // Só relevante para papel "aluno". true (ou ausente, para contas antigas)
   // = aluno matriculado na Fatec, com RA validado, sem restrição de evento.
   // false = participante externo, só pode submeter em eventos com
@@ -141,7 +147,7 @@ export function souOrganizadorAtivo(
 export function temCargoDuplo(perfil: PerfilUsuario | null | undefined): boolean {
   return (
     (perfil?.papel === "admin" || perfil?.papel === "organizacao") &&
-    (perfil?.papeisAvaliacao?.length ?? 0) > 0
+    ((perfil?.papeisAvaliacao?.length ?? 0) > 0 || !!perfil?.acessoProfessor)
   );
 }
 

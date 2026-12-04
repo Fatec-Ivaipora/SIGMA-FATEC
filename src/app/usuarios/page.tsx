@@ -33,8 +33,10 @@ import {
   PAPEIS_COMBINAVEIS,
   atualizarAtribuicoesUsuario,
   atualizarPapeisAvaliacaoUsuario,
+  atualizarAcessoProfessor,
   type UsuarioRegistro,
 } from "@/lib/data/usuarios";
+import { adicionarOrganizador, removerOrganizador } from "@/lib/data/organizadores";
 import { notificarNovoPapel } from "@/lib/notificarEmail";
 import { CURSOS_FATEC } from "@/lib/cursos";
 
@@ -73,6 +75,15 @@ const PAPEIS_AVALIACAO_VISIVEIS = PAPEIS_AVALIACAO.filter((p) => p !== "orientad
 // organização continua funcionando do mesmo jeito (mesmo campo
 // atribuicoesEventos), só que agora o mesmo evento pode também valer como
 // "onde ela avalia", se marcar algum papel em "Também atua como" abaixo.
+// Seção dedicada "Eventos e cargos" de admin/organização (2026-12-04, pedido
+// explícito do usuário — achou o modal genérico confuso: "primeiro eu tenho
+// que selecionar o evento e depois o cargo dele no evento", e sentiu falta
+// de Organização na lista). Isolado do fluxo genérico de avaliador/
+// orientador/moderador/professor (ver podeGanharEventoDepois) pra não mexer
+// no que já funciona pra eles — só essas duas contas usam este formulário.
+const CARGOS_EVENTO_ADMIN = ["avaliador", "orientador", "moderador", "organizacao"] as const;
+type CargoEventoAdmin = (typeof CARGOS_EVENTO_ADMIN)[number];
+
 function podeGanharEventoDepois(papel: Papel): boolean {
   return (
     PAPEIS_COM_AREA.includes(papel) ||
@@ -126,6 +137,12 @@ export default function UsuariosPage() {
   const [editando, setEditando] = useState<UsuarioRegistro | null>(null);
   const [novoEvento, setNovoEvento] = useState("");
   const [novasAreas, setNovasAreas] = useState<string[]>([]);
+  // Cargo(s) do admin/organização nesse evento (2026-12-04, pedido explícito
+  // do usuário — "primeiro eu tenho que selecionar o evento e depois o cargo
+  // dele no evento" — ver seção dedicada no modal de Eventos abaixo).
+  const [novosCargosEvento, setNovosCargosEvento] = useState<Set<CargoEventoAdmin>>(
+    new Set(),
+  );
 
   // Editar nome/e-mail (2026-10-01, pedido explícito do usuário) — resolve
   // sem violar a senha de ninguém; separado do "Editar eventos" acima (esse
@@ -475,6 +492,7 @@ export default function UsuariosPage() {
     setEditando(u);
     setNovoEvento("");
     setNovasAreas([]);
+    setNovosCargosEvento(new Set());
   }
 
   function abrirEdicaoPerfil(u: UsuarioRegistro) {
@@ -554,6 +572,109 @@ export default function UsuariosPage() {
     atualizarAtribuicoesUsuario(editando.uid, novaLista);
     removerModeradorDoEvento(eventoId, editando.uid).catch(() => {});
     setEditando({ ...editando, atribuicoesEventos: novaLista });
+  }
+
+  function alternarNovoCargoEvento(cargo: CargoEventoAdmin) {
+    setNovosCargosEvento((atuais) => {
+      const novos = new Set(atuais);
+      if (novos.has(cargo)) novos.delete(cargo);
+      else novos.add(cargo);
+      return novos;
+    });
+  }
+
+  // Seção "Eventos e cargos" de admin/organização (2026-12-04) — evento
+  // primeiro, cargo(s) depois: avaliador/orientador/moderador usam o mesmo
+  // mecanismo de sempre (atribuicoesEventos + papeisAvaliacao, global por
+  // conta, não por evento), e Organização chama o mesmo /api/organizadores
+  // da elevação temporária (ver src/lib/data/organizadores.ts) — reaproveita
+  // os dois em vez de inventar um terceiro jeito de gravar isso.
+  async function adicionarCargoEventoAdmin() {
+    if (!editando || !novoEvento || novosCargosEvento.size === 0) return;
+    const cargosAvaliacao = (["avaliador", "orientador", "moderador"] as const).filter(
+      (c) => novosCargosEvento.has(c),
+    );
+    if (cargosAvaliacao.length > 0 && novasAreas.length === 0) return;
+
+    const uid = editando.uid;
+    const eventoId = novoEvento;
+
+    if (cargosAvaliacao.length > 0) {
+      const atuais = editando.atribuicoesEventos ?? [];
+      const novaLista = [
+        ...atuais.filter((a) => a.eventoId !== eventoId),
+        { eventoId, areasTematicas: novasAreas },
+      ];
+      const papeisAtuais = editando.papeisAvaliacao ?? [];
+      const novosPapeis = Array.from(new Set([...papeisAtuais, ...cargosAvaliacao]));
+      atualizarAtribuicoesUsuario(uid, novaLista);
+      atualizarPapeisAvaliacaoUsuario(uid, editando.papel, novosPapeis);
+      atualizarUsuarioLocal(uid, { atribuicoesEventos: novaLista, papeisAvaliacao: novosPapeis });
+      setEditando((prev) =>
+        prev && prev.uid === uid
+          ? { ...prev, atribuicoesEventos: novaLista, papeisAvaliacao: novosPapeis }
+          : prev,
+      );
+      if (user) {
+        for (const c of cargosAvaliacao) {
+          if (!papeisAtuais.includes(c)) notificarNovoPapel(user, uid, c);
+        }
+      }
+    }
+
+    if (novosCargosEvento.has("organizacao")) {
+      try {
+        await adicionarOrganizador(eventoId, { uid, nome: editando.nome, email: editando.email });
+        const novosAtivos = Array.from(
+          new Set([...(editando.eventosOrganizadosAtivos ?? []), eventoId]),
+        );
+        atualizarUsuarioLocal(uid, { eventosOrganizadosAtivos: novosAtivos });
+        setEditando((prev) =>
+          prev && prev.uid === uid ? { ...prev, eventosOrganizadosAtivos: novosAtivos } : prev,
+        );
+      } catch {
+        // Best-effort — se falhar, a pessoa continua vendo o evento sem o
+        // badge de Organização e pode tentar marcar de novo.
+      }
+    }
+
+    setNovoEvento("");
+    setNovasAreas([]);
+    setNovosCargosEvento(new Set());
+  }
+
+  // Remove TUDO que essa conta tem nesse evento de uma vez (avaliação +
+  // organização) — sem granularidade por cargo individual, igual o "X" do
+  // fluxo genérico também remove a atribuição inteira (ver removerAtribuicao
+  // acima).
+  function removerCargoEventoAdmin(eventoId: string) {
+    if (!editando) return;
+    const uid = editando.uid;
+    const atribuicoesAtuais = editando.atribuicoesEventos ?? [];
+    const novaLista = atribuicoesAtuais.filter((a) => a.eventoId !== eventoId);
+    if (novaLista.length !== atribuicoesAtuais.length) {
+      atualizarAtribuicoesUsuario(uid, novaLista);
+      removerModeradorDoEvento(eventoId, uid).catch(() => {});
+    }
+    const ativosAtuais = editando.eventosOrganizadosAtivos ?? [];
+    if (ativosAtuais.includes(eventoId)) {
+      removerOrganizador(eventoId, uid).catch(() => {});
+    }
+    const novosAtivos = ativosAtuais.filter((id) => id !== eventoId);
+    atualizarUsuarioLocal(uid, { atribuicoesEventos: novaLista, eventosOrganizadosAtivos: novosAtivos });
+    setEditando({ ...editando, atribuicoesEventos: novaLista, eventosOrganizadosAtivos: novosAtivos });
+  }
+
+  function alternarAcessoProfessorAdmin() {
+    if (!editando) return;
+    const uid = editando.uid;
+    const ativo = !editando.acessoProfessor;
+    setEditando({ ...editando, acessoProfessor: ativo });
+    atualizarUsuarioLocal(uid, { acessoProfessor: ativo });
+    atualizarAcessoProfessor(uid, ativo).catch(() => {
+      setEditando((prev) => (prev && prev.uid === uid ? { ...prev, acessoProfessor: !ativo } : prev));
+      atualizarUsuarioLocal(uid, { acessoProfessor: !ativo });
+    });
   }
 
   if (carregando || !perfil) return null;
@@ -1176,159 +1297,343 @@ export default function UsuariosPage() {
       <Modal
         open={!!editando}
         onClose={() => setEditando(null)}
-        title={`Eventos de ${editando?.nome ?? ""}`}
+        title={
+          editando && (editando.papel === "admin" || editando.papel === "organizacao")
+            ? `Cargos de ${editando.nome}`
+            : `Eventos de ${editando?.nome ?? ""}`
+        }
       >
-        <p className="-mt-2 mb-5 text-sm text-fatec-muted">
-          {editando?.papel === "admin"
-            ? "Admin já enxerga/administra todos os eventos — atribua um aqui só se ela também vai avaliar trabalhos nele (marque o papel em \"Também atua como\" abaixo)."
-            : editando?.papel === "organizacao"
-              ? "Eventos que esta organização enxerga e administra — trabalhos, relatórios e áreas temáticas de outros eventos ficam ocultos para ela. Se ela também avalia trabalhos num desses eventos, marque o papel em \"Também atua como\" abaixo."
-              : editando && podeGanharEventoDepois(editando.papel)
-                ? "Eventos em que esta pessoa avalia trabalhos, e as áreas temáticas designadas em cada um."
-                : ""}
-        </p>
+        {editando && (editando.papel === "admin" || editando.papel === "organizacao") ? (
+          <>
+            <p className="-mt-2 mb-5 text-sm text-fatec-muted">
+              {editando.papel === "admin" ? "Admin" : "Organização"} já
+              enxerga/administra todos os eventos — isso aqui é só pra dar um
+              cargo EXTRA à conta, caso ela também avalie, oriente, modere ou
+              faça parte da organização de algum evento específico.
+            </p>
 
-        {editando && podeGanharEventoDepois(editando.papel) && (
-          <div className="mb-5 flex flex-col gap-1.5">
-            <span className="text-sm font-medium text-fatec-navy-900">Também atua como</span>
-            <div className="flex flex-col gap-2 rounded-xl border border-fatec-line bg-white px-4 py-3">
-              {/* "Professor" (cargo neutro) vê TODOS os 3 combináveis, incluindo
-                  orientador — pra ele é literalmente a única porta de entrada
-                  pra virar orientador (2026-11-27: orientador segue escondido
-                  do cadastro/edição de quem já é avaliador/moderador, pedido
-                  de 2026-10-07, mas não fazia sentido esconder de quem ainda
-                  não é nada). */}
-              {(["professor", "admin", "organizacao"].includes(editando.papel)
-                ? PAPEIS_AVALIACAO
-                : PAPEIS_AVALIACAO_VISIVEIS)
-                .filter((p) => p !== editando.papel)
-                .map((p) => (
-                <label key={p} className="flex items-center gap-2.5 text-sm text-fatec-ink">
-                  <input
-                    type="checkbox"
-                    checked={!!editando.papeisAvaliacao?.includes(p)}
-                    onChange={() => {
-                      const uid = editando.uid;
-                      const atuais =
-                        editando.papeisAvaliacao ??
-                        (PAPEIS_COM_AREA.includes(editando.papel)
-                          ? [editando.papel as PapelAvaliacao]
-                          : []);
-                      const ganhando = !atuais.includes(p);
-                      const novos = ganhando ? [...atuais, p] : atuais.filter((x) => x !== p);
-                      // Otimista: já reflete no modal e na tabela por trás,
-                      // sem esperar o Firestore confirmar — se a gravação
-                      // falhar, desfaz os dois abaixo.
-                      setEditando({ ...editando, papeisAvaliacao: novos });
-                      atualizarUsuarioLocal(uid, { papeisAvaliacao: novos });
-                      // Avisa por e-mail só ao GANHAR um papel (2026-09-11) —
-                      // desmarcar não notifica ninguém.
-                      if (ganhando && user) notificarNovoPapel(user, uid, p);
-                      atualizarPapeisAvaliacaoUsuario(uid, editando.papel, novos).catch(() => {
-                        setEditando((prev) =>
-                          prev && prev.uid === uid ? { ...prev, papeisAvaliacao: atuais } : prev,
-                        );
-                        atualizarUsuarioLocal(uid, { papeisAvaliacao: atuais });
-                      });
-                    }}
-                    className="h-4 w-4 rounded border-fatec-line text-fatec-orange-500 focus:ring-fatec-orange-500"
-                  />
-                  {PAPEL_META[p].label}
-                </label>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <div className="flex flex-col gap-2">
-          {(editando?.atribuicoesEventos ?? []).map((a) => (
-            <div
-              key={a.eventoId}
-              className="flex items-center justify-between gap-3 rounded-xl border border-fatec-line px-4 py-2.5"
-            >
+            <div className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-fatec-line bg-white px-4 py-3">
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-fatec-navy-900">
-                  {eventos.find((e) => e.id === a.eventoId)?.nome ?? a.eventoId}
+                <p className="text-sm font-medium text-fatec-navy-900">Professor</p>
+                <p className="text-xs text-fatec-muted">
+                  Dá acesso à aba /professor, com um alternador no topo pra
+                  trocar entre as duas visões — não tira o acesso de{" "}
+                  {editando.papel === "admin" ? "Admin" : "Organização"}.
                 </p>
-                {(a.areasTematicas?.length ?? 0) > 0 && (
-                  <p className="truncate text-xs text-fatec-muted">
-                    {a.areasTematicas!.join(", ")}
-                  </p>
-                )}
               </div>
               <button
                 type="button"
-                aria-label="Remover"
-                onClick={() => removerAtribuicao(a.eventoId)}
-                className="flex h-7 w-7 flex-none items-center justify-center rounded-lg text-fatec-muted transition-colors hover:bg-fatec-navy-50 hover:text-fatec-navy-900"
+                role="switch"
+                aria-checked={!!editando.acessoProfessor}
+                onClick={alternarAcessoProfessorAdmin}
+                className={`relative h-6 w-11 flex-none rounded-full transition-colors ${
+                  editando.acessoProfessor ? "bg-fatec-orange-500" : "bg-fatec-navy-100"
+                }`}
               >
-                <X className="h-4 w-4" strokeWidth={1.75} />
+                <span
+                  className={`absolute top-1 left-1 h-4 w-4 rounded-full bg-white transition-transform ${
+                    editando.acessoProfessor ? "translate-x-5" : "translate-x-0"
+                  }`}
+                />
               </button>
             </div>
-          ))}
-          {(editando?.atribuicoesEventos ?? []).length === 0 && (
-            <p className="text-sm text-fatec-muted">Nenhum evento atribuído ainda.</p>
-          )}
-        </div>
 
-        <div className="mt-5 flex flex-col gap-3">
-          <select
-            value={novoEvento}
-            onChange={(e) => {
-              setNovoEvento(e.target.value);
-              setNovasAreas([]);
-            }}
-            className="rounded-xl border border-fatec-line bg-white px-4 py-2.5 text-sm text-fatec-ink outline-none focus:border-fatec-sky-600"
-          >
-            <option value="" disabled>
-              Selecione o evento
-            </option>
-            {eventosParaNovaAtribuicao.map((ev) => (
-              <option key={ev.id} value={ev.id}>
-                {ev.nome}
-              </option>
-            ))}
-          </select>
-
-          {editando && podeGanharEventoDepois(editando.papel) && novoEvento && (
-            <div className="flex flex-col gap-2 rounded-xl border border-fatec-line bg-white px-4 py-3">
-              {areasDoEvento(novoEvento).length === 0 && (
-                <span className="text-sm text-fatec-muted">
-                  Este evento ainda não tem áreas temáticas cadastradas.
-                </span>
-              )}
-              {areasDoEvento(novoEvento).map((area) => (
-                <label
-                  key={area}
-                  className="flex items-center gap-2.5 text-sm text-fatec-ink"
-                >
-                  <input
-                    type="checkbox"
-                    checked={novasAreas.includes(area)}
-                    onChange={() => alternarNovaArea(area)}
-                    className="h-4 w-4 rounded border-fatec-line text-fatec-orange-500 focus:ring-fatec-orange-500"
-                  />
-                  {area}
-                </label>
-              ))}
+            <span className="text-sm font-medium text-fatec-navy-900">Eventos e cargos</span>
+            <div className="mt-1.5 flex flex-col gap-2">
+              {Array.from(
+                new Set([
+                  ...(editando.atribuicoesEventos ?? []).map((a) => a.eventoId),
+                  ...(editando.eventosOrganizadosAtivos ?? []),
+                ]),
+              ).map((eventoId) => {
+                const atribuicao = editando.atribuicoesEventos?.find(
+                  (a) => a.eventoId === eventoId,
+                );
+                const organiza = (editando.eventosOrganizadosAtivos ?? []).includes(eventoId);
+                const cargosNoEvento = atribuicao
+                  ? (["avaliador", "orientador", "moderador"] as const).filter((c) =>
+                      editando.papeisAvaliacao?.includes(c),
+                    )
+                  : [];
+                return (
+                  <div
+                    key={eventoId}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-fatec-line px-4 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-fatec-navy-900">
+                        {eventos.find((e) => e.id === eventoId)?.nome ?? eventoId}
+                      </p>
+                      <p className="mt-1 flex flex-wrap gap-1">
+                        {cargosNoEvento.map((c) => (
+                          <span
+                            key={c}
+                            className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${PAPEL_META[c].bg} ${PAPEL_META[c].text}`}
+                          >
+                            {PAPEL_META[c].label}
+                          </span>
+                        ))}
+                        {organiza && (
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${PAPEL_META.organizacao.bg} ${PAPEL_META.organizacao.text}`}
+                          >
+                            Organização
+                          </span>
+                        )}
+                      </p>
+                      {(atribuicao?.areasTematicas?.length ?? 0) > 0 && (
+                        <p className="truncate text-xs text-fatec-muted">
+                          {atribuicao!.areasTematicas!.join(", ")}
+                        </p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Remover"
+                      onClick={() => removerCargoEventoAdmin(eventoId)}
+                      className="flex h-7 w-7 flex-none items-center justify-center rounded-lg text-fatec-muted transition-colors hover:bg-fatec-navy-50 hover:text-fatec-navy-900"
+                    >
+                      <X className="h-4 w-4" strokeWidth={1.75} />
+                    </button>
+                  </div>
+                );
+              })}
+              {(editando.atribuicoesEventos ?? []).length === 0 &&
+                (editando.eventosOrganizadosAtivos ?? []).length === 0 && (
+                  <p className="text-sm text-fatec-muted">Nenhum evento atribuído ainda.</p>
+                )}
             </div>
-          )}
 
-          <button
-            type="button"
-            onClick={adicionarAtribuicao}
-            disabled={
-              !novoEvento ||
-              (!!editando &&
-                PAPEIS_COM_AREA.includes(editando.papel) &&
-                novasAreas.length === 0)
-            }
-            className="flex w-fit flex-none items-center justify-center gap-1.5 rounded-xl bg-fatec-orange-500 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-fatec-orange-600 disabled:cursor-not-allowed disabled:bg-fatec-navy-100 disabled:text-fatec-muted"
-          >
-            <Plus className="h-4 w-4" strokeWidth={2} />
-            Adicionar
-          </button>
-        </div>
+            <div className="mt-5 flex flex-col gap-3">
+              <select
+                value={novoEvento}
+                onChange={(e) => {
+                  setNovoEvento(e.target.value);
+                  setNovasAreas([]);
+                  setNovosCargosEvento(new Set());
+                }}
+                className="rounded-xl border border-fatec-line bg-white px-4 py-2.5 text-sm text-fatec-ink outline-none focus:border-fatec-sky-600"
+              >
+                <option value="" disabled>
+                  Selecione o evento
+                </option>
+                {eventosParaNovaAtribuicao.map((ev) => (
+                  <option key={ev.id} value={ev.id}>
+                    {ev.nome}
+                  </option>
+                ))}
+              </select>
+
+              {novoEvento && (
+                <div className="flex flex-col gap-2 rounded-xl border border-fatec-line bg-white px-4 py-3">
+                  <span className="text-xs font-medium text-fatec-muted">
+                    Cargo(s) nesse evento
+                  </span>
+                  {CARGOS_EVENTO_ADMIN.map((cargo) => (
+                    <label key={cargo} className="flex items-center gap-2.5 text-sm text-fatec-ink">
+                      <input
+                        type="checkbox"
+                        checked={novosCargosEvento.has(cargo)}
+                        onChange={() => alternarNovoCargoEvento(cargo)}
+                        className="h-4 w-4 rounded border-fatec-line text-fatec-orange-500 focus:ring-fatec-orange-500"
+                      />
+                      {PAPEL_META[cargo].label}
+                    </label>
+                  ))}
+                </div>
+              )}
+
+              {novoEvento &&
+                (["avaliador", "orientador", "moderador"] as const).some((c) =>
+                  novosCargosEvento.has(c),
+                ) && (
+                  <div className="flex flex-col gap-2 rounded-xl border border-fatec-line bg-white px-4 py-3">
+                    {areasDoEvento(novoEvento).length === 0 && (
+                      <span className="text-sm text-fatec-muted">
+                        Este evento ainda não tem áreas temáticas cadastradas.
+                      </span>
+                    )}
+                    {areasDoEvento(novoEvento).map((area) => (
+                      <label key={area} className="flex items-center gap-2.5 text-sm text-fatec-ink">
+                        <input
+                          type="checkbox"
+                          checked={novasAreas.includes(area)}
+                          onChange={() => alternarNovaArea(area)}
+                          className="h-4 w-4 rounded border-fatec-line text-fatec-orange-500 focus:ring-fatec-orange-500"
+                        />
+                        {area}
+                      </label>
+                    ))}
+                  </div>
+                )}
+
+              <button
+                type="button"
+                onClick={adicionarCargoEventoAdmin}
+                disabled={
+                  !novoEvento ||
+                  novosCargosEvento.size === 0 ||
+                  ((["avaliador", "orientador", "moderador"] as const).some((c) =>
+                    novosCargosEvento.has(c),
+                  ) &&
+                    novasAreas.length === 0)
+                }
+                className="flex w-fit flex-none items-center justify-center gap-1.5 rounded-xl bg-fatec-orange-500 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-fatec-orange-600 disabled:cursor-not-allowed disabled:bg-fatec-navy-100 disabled:text-fatec-muted"
+              >
+                <Plus className="h-4 w-4" strokeWidth={2} />
+                Adicionar
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="-mt-2 mb-5 text-sm text-fatec-muted">
+              {editando && podeGanharEventoDepois(editando.papel)
+                ? "Eventos em que esta pessoa avalia trabalhos, e as áreas temáticas designadas em cada um."
+                : ""}
+            </p>
+
+            {editando && podeGanharEventoDepois(editando.papel) && (
+              <div className="mb-5 flex flex-col gap-1.5">
+                <span className="text-sm font-medium text-fatec-navy-900">Também atua como</span>
+                <div className="flex flex-col gap-2 rounded-xl border border-fatec-line bg-white px-4 py-3">
+                  {/* "Professor" (cargo neutro) vê TODOS os 3 combináveis, incluindo
+                      orientador — pra ele é literalmente a única porta de entrada
+                      pra virar orientador (2026-11-27: orientador segue escondido
+                      do cadastro/edição de quem já é avaliador/moderador, pedido
+                      de 2026-10-07, mas não fazia sentido esconder de quem ainda
+                      não é nada). */}
+                  {(editando.papel === "professor" ? PAPEIS_AVALIACAO : PAPEIS_AVALIACAO_VISIVEIS)
+                    .filter((p) => p !== editando.papel)
+                    .map((p) => (
+                    <label key={p} className="flex items-center gap-2.5 text-sm text-fatec-ink">
+                      <input
+                        type="checkbox"
+                        checked={!!editando.papeisAvaliacao?.includes(p)}
+                        onChange={() => {
+                          const uid = editando.uid;
+                          const atuais =
+                            editando.papeisAvaliacao ??
+                            (PAPEIS_COM_AREA.includes(editando.papel)
+                              ? [editando.papel as PapelAvaliacao]
+                              : []);
+                          const ganhando = !atuais.includes(p);
+                          const novos = ganhando ? [...atuais, p] : atuais.filter((x) => x !== p);
+                          // Otimista: já reflete no modal e na tabela por trás,
+                          // sem esperar o Firestore confirmar — se a gravação
+                          // falhar, desfaz os dois abaixo.
+                          setEditando({ ...editando, papeisAvaliacao: novos });
+                          atualizarUsuarioLocal(uid, { papeisAvaliacao: novos });
+                          // Avisa por e-mail só ao GANHAR um papel (2026-09-11) —
+                          // desmarcar não notifica ninguém.
+                          if (ganhando && user) notificarNovoPapel(user, uid, p);
+                          atualizarPapeisAvaliacaoUsuario(uid, editando.papel, novos).catch(() => {
+                            setEditando((prev) =>
+                              prev && prev.uid === uid ? { ...prev, papeisAvaliacao: atuais } : prev,
+                            );
+                            atualizarUsuarioLocal(uid, { papeisAvaliacao: atuais });
+                          });
+                        }}
+                        className="h-4 w-4 rounded border-fatec-line text-fatec-orange-500 focus:ring-fatec-orange-500"
+                      />
+                      {PAPEL_META[p].label}
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-col gap-2">
+              {(editando?.atribuicoesEventos ?? []).map((a) => (
+                <div
+                  key={a.eventoId}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-fatec-line px-4 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-fatec-navy-900">
+                      {eventos.find((e) => e.id === a.eventoId)?.nome ?? a.eventoId}
+                    </p>
+                    {(a.areasTematicas?.length ?? 0) > 0 && (
+                      <p className="truncate text-xs text-fatec-muted">
+                        {a.areasTematicas!.join(", ")}
+                      </p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Remover"
+                    onClick={() => removerAtribuicao(a.eventoId)}
+                    className="flex h-7 w-7 flex-none items-center justify-center rounded-lg text-fatec-muted transition-colors hover:bg-fatec-navy-50 hover:text-fatec-navy-900"
+                  >
+                    <X className="h-4 w-4" strokeWidth={1.75} />
+                  </button>
+                </div>
+              ))}
+              {(editando?.atribuicoesEventos ?? []).length === 0 && (
+                <p className="text-sm text-fatec-muted">Nenhum evento atribuído ainda.</p>
+              )}
+            </div>
+
+            <div className="mt-5 flex flex-col gap-3">
+              <select
+                value={novoEvento}
+                onChange={(e) => {
+                  setNovoEvento(e.target.value);
+                  setNovasAreas([]);
+                }}
+                className="rounded-xl border border-fatec-line bg-white px-4 py-2.5 text-sm text-fatec-ink outline-none focus:border-fatec-sky-600"
+              >
+                <option value="" disabled>
+                  Selecione o evento
+                </option>
+                {eventosParaNovaAtribuicao.map((ev) => (
+                  <option key={ev.id} value={ev.id}>
+                    {ev.nome}
+                  </option>
+                ))}
+              </select>
+
+              {editando && podeGanharEventoDepois(editando.papel) && novoEvento && (
+                <div className="flex flex-col gap-2 rounded-xl border border-fatec-line bg-white px-4 py-3">
+                  {areasDoEvento(novoEvento).length === 0 && (
+                    <span className="text-sm text-fatec-muted">
+                      Este evento ainda não tem áreas temáticas cadastradas.
+                    </span>
+                  )}
+                  {areasDoEvento(novoEvento).map((area) => (
+                    <label
+                      key={area}
+                      className="flex items-center gap-2.5 text-sm text-fatec-ink"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={novasAreas.includes(area)}
+                        onChange={() => alternarNovaArea(area)}
+                        className="h-4 w-4 rounded border-fatec-line text-fatec-orange-500 focus:ring-fatec-orange-500"
+                      />
+                      {area}
+                    </label>
+                  ))}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={adicionarAtribuicao}
+                disabled={
+                  !novoEvento ||
+                  (!!editando &&
+                    PAPEIS_COM_AREA.includes(editando.papel) &&
+                    novasAreas.length === 0)
+                }
+                className="flex w-fit flex-none items-center justify-center gap-1.5 rounded-xl bg-fatec-orange-500 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-fatec-orange-600 disabled:cursor-not-allowed disabled:bg-fatec-navy-100 disabled:text-fatec-muted"
+              >
+                <Plus className="h-4 w-4" strokeWidth={2} />
+                Adicionar
+              </button>
+            </div>
+          </>
+        )}
       </Modal>
     </main>
   );

@@ -31,6 +31,8 @@ export type UsuarioRegistro = {
   ra?: string;
   curso?: string;
   papeisAvaliacao?: PapelAvaliacao[];
+  eventosOrganizadosAtivos?: string[];
+  acessoProfessor?: boolean;
 };
 
 /** Lista todos os usuários cadastrados (RF-26: organizacao/admin podem ver).
@@ -414,6 +416,13 @@ export function atualizarPapeisAvaliacaoUsuario(
   return updateDoc(doc(db, "usuarios", uid), {
     papeisAvaliacao: Array.from(conjunto),
   });
+}
+
+/** Cargo duplo explícito (2026-12-04, ver acessoProfessor em src/lib/auth.tsx
+ * e temCargoDuplo) — liga/desliga a aba /professor de uma conta admin/
+ * organizacao independente de ela já ter algum papeisAvaliacao/evento. */
+export function atualizarAcessoProfessor(uid: string, ativo: boolean) {
+  return updateDoc(doc(db, "usuarios", uid), { acessoProfessor: ativo });
 }
 
 /** 2 gatilhos automáticos num só (2026-11-28, pedido explícito do
