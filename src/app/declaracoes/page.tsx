@@ -25,6 +25,7 @@ import { useEventos } from "@/lib/data/eventos";
 import { useTrabalhos } from "@/lib/data/trabalhos";
 import { useInscritosDoEvento, diasConfirmadosCount } from "@/lib/data/inscricoes";
 import { useMonitoresDoEvento } from "@/lib/data/monitores";
+import { useOrganizadoresDoEvento } from "@/lib/data/organizadores";
 import {
   baixarCertificado,
   baixarCertificadoApresentacaoGrupo,
@@ -73,7 +74,14 @@ import { tituloExibicao } from "@/lib/tituloTrabalho";
 // por pessoa, diferente dos outros tipos): é o MESMO documento pra
 // orientador/avaliadores/aluno(s), então 1 "Baixar PDF" só já serve pra
 // achar/reemitir pra qualquer um dos envolvidos.
-type TipoCandidato = "aluno" | "avaliador" | "moderador" | "monitor" | "orientador" | "banca_tcc";
+type TipoCandidato =
+  | "aluno"
+  | "avaliador"
+  | "moderador"
+  | "monitor"
+  | "organizador"
+  | "orientador"
+  | "banca_tcc";
 
 type CandidatoDocumento = {
   chaveLista: string;
@@ -100,6 +108,7 @@ const ROTULO_TIPO_FILTRO: Record<TipoCandidato, string> = {
   avaliador: "Avaliadores",
   moderador: "Moderadores",
   monitor: "Monitores",
+  organizador: "Organização",
   orientador: "Orientadores",
   banca_tcc: "Bancas de TCC",
 };
@@ -143,6 +152,7 @@ function EmitirCertificado({
 
   const evento = eventos.find((e) => e.id === eventoId);
   const { monitores } = useMonitoresDoEvento(eventoId || undefined);
+  const { organizadores } = useOrganizadoresDoEvento(eventoId || undefined);
   // Precisa pra todo tipo de evento agora (2026-10-01) — não só pra checar
   // quem já pagou em evento simples, mas também pra olhar o pagamento do
   // aluno/evento completo (inscricoesEvento é a mesma coleção nos dois
@@ -366,15 +376,32 @@ function EmitirCertificado({
       });
     }
 
+    // Organização do evento (2026-12-04, pedido explícito do usuário — "na
+    // mac não tem o certificado/declaração da organização do evento") —
+    // cargo atribuído por fora, igual monitor, mas sem exigir presença
+    // (quem organiza não passa pelo QR do evento): só precisa da liberação.
+    for (const o of organizadores) {
+      lista.push({
+        chaveLista: `organizador_${o.uid}`,
+        nome: o.nome,
+        rotuloTipo: "Declaração de organização",
+        textoBusca: o.nome.toLowerCase(),
+        tipo: "organizador",
+        checks: [{ label: "Liberado pela organização", ok: !!o.certificadoLiberado }],
+        gerar: () =>
+          baixarCertificado(user, { papel: "organizador", eventoId, uidAlvo: o.uid }),
+      });
+    }
+
     return lista;
-  }, [eventoId, evento, inscritos, inscritosPorUid, trabalhos, monitores, user]);
+  }, [eventoId, evento, inscritos, inscritosPorUid, trabalhos, monitores, organizadores, user]);
 
   // Só mostra como opção de filtro os tipos que de fato existem no evento
   // selecionado (2026-10-09) — evento simples nunca tem avaliador/moderador/
   // orientador, por exemplo, então não teria sentido oferecer um filtro que
   // sempre dá lista vazia.
   const tiposPresentes = (
-    ["aluno", "avaliador", "moderador", "monitor", "orientador", "banca_tcc"] as const
+    ["aluno", "avaliador", "moderador", "monitor", "organizador", "orientador", "banca_tcc"] as const
   ).filter((tipo) => candidatos.some((c) => c.tipo === tipo));
 
   const termo = busca.trim().toLowerCase();
@@ -446,10 +473,10 @@ function EmitirCertificado({
             disabled={!eventoId}
             placeholder={
               evento?.tipo === "simples"
-                ? "Buscar por nome — participante ou monitor"
+                ? "Buscar por nome — participante, monitor ou organização"
                 : evento?.tipo === "tcc"
-                  ? "Buscar por título, autor, orientador ou avaliador"
-                  : "Buscar por nome — aluno, avaliador, moderador, monitor ou orientador"
+                  ? "Buscar por título, autor, orientador, avaliador ou organização"
+                  : "Buscar por nome — aluno, avaliador, moderador, monitor, orientador ou organização"
             }
             className="w-full rounded-xl border border-fatec-line bg-white py-2.5 pl-10 pr-4 text-sm text-fatec-ink placeholder:text-fatec-muted/70 outline-none transition-colors focus:border-fatec-sky-600 disabled:cursor-not-allowed disabled:bg-fatec-navy-50"
           />
@@ -576,7 +603,7 @@ function EmitirCertificado({
               {candidatos.length === 0
                 ? evento?.tipo === "simples"
                   ? "Ninguém apto a aparecer ainda — pra evento com taxa, precisa ter pelo menos 1 inscrição paga."
-                  : "Nenhum trabalho aceito, monitor ou avaliador/moderador designado nesse evento ainda."
+                  : "Nenhum trabalho aceito, monitor, avaliador/moderador ou organização designado nesse evento ainda."
                 : "Nenhum resultado pra essa busca."}
             </p>
           )}

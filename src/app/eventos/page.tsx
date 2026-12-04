@@ -20,6 +20,7 @@ import {
   Check,
   X,
   UserCog,
+  Briefcase,
   Layers,
   Pencil,
   Ticket,
@@ -50,6 +51,7 @@ import { Modal } from "@/components/Modal";
 import { InscritosEventoModal } from "@/components/InscritosEventoModal";
 import { InscricaoManualModal } from "@/components/InscricaoManualModal";
 import { MonitoresEventoModal } from "@/components/MonitoresEventoModal";
+import { OrganizadoresEventoModal } from "@/components/OrganizadoresEventoModal";
 import { SuplentesEventoModal } from "@/components/SuplentesEventoModal";
 import { AreaComplexaModal } from "@/components/AreaComplexaModal";
 import { BannerCropModal } from "@/components/BannerCropModal";
@@ -335,6 +337,7 @@ function CardEventoAdmin({
   onAbrirEdubox,
   onAbrirMonitores,
   onAbrirSuplentes,
+  onAbrirOrganizadores,
   onAbrirBanner,
   onEncerrarEvento,
   onAbrirAta,
@@ -352,6 +355,7 @@ function CardEventoAdmin({
   onAbrirEdubox?: () => void;
   onAbrirMonitores: () => void;
   onAbrirSuplentes: () => void;
+  onAbrirOrganizadores: () => void;
   onAbrirBanner: () => void;
   onEncerrarEvento: () => void;
   onAbrirAta: () => void;
@@ -565,6 +569,16 @@ function CardEventoAdmin({
         ) : (
           <AcaoEvento icone={UserCog} cor="navy" label="Monitores" onClick={onAbrirMonitores} />
         )}
+        {/* Organização do evento (2026-12-04, pedido explícito do usuário —
+            "na mac não tem o certificado/declaração da organização do
+            evento") — disponível em qualquer tipo de evento, diferente de
+            Monitores/Suplentes que trocam conforme o tipo. */}
+        <AcaoEvento
+          icone={Briefcase}
+          cor="navy"
+          label="Organização"
+          onClick={onAbrirOrganizadores}
+        />
         <AcaoEvento icone={Settings} cor="navy" label="Configurações" onClick={onConfigurarEvento} />
         <AcaoEvento
           icone={certificadoConfigurado ? Award : AlertTriangle}
@@ -809,6 +823,7 @@ export default function EventosPage() {
   const [modalInscricaoExtraId, setModalInscricaoExtraId] = useState<string | null>(null);
   const [modalMonitoresId, setModalMonitoresId] = useState<string | null>(null);
   const [modalSuplentesId, setModalSuplentesId] = useState<string | null>(null);
+  const [modalOrganizadoresId, setModalOrganizadoresId] = useState<string | null>(null);
   const [bannerEditEventoId, setBannerEditEventoId] = useState<string | null>(null);
   const [bannerEditParaCortar, setBannerEditParaCortar] = useState<File | null>(null);
   const [salvandoBannerEdit, setSalvandoBannerEdit] = useState(false);
@@ -1773,6 +1788,7 @@ export default function EventosPage() {
                 }
                 onAbrirMonitores={() => setModalMonitoresId(evento.id)}
                 onAbrirSuplentes={() => setModalSuplentesId(evento.id)}
+                onAbrirOrganizadores={() => setModalOrganizadoresId(evento.id)}
                 onAbrirBanner={() => setBannerEditEventoId(evento.id)}
                 onEncerrarEvento={() => alternarEncerrado(evento)}
                 onAbrirAta={() => abrirModalAta(evento.id)}
@@ -2565,6 +2581,15 @@ export default function EventosPage() {
           eventoId={modalSuplentesId}
           eventoNome={eventos.find((e) => e.id === modalSuplentesId)?.nome ?? ""}
           onClose={() => setModalSuplentesId(null)}
+        />
+      )}
+
+      {modalOrganizadoresId && (
+        <OrganizadoresEventoModal
+          open={!!modalOrganizadoresId}
+          eventoId={modalOrganizadoresId}
+          eventoNome={eventos.find((e) => e.id === modalOrganizadoresId)?.nome ?? ""}
+          onClose={() => setModalOrganizadoresId(null)}
         />
       )}
 

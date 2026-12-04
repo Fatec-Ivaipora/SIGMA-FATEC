@@ -388,6 +388,29 @@ service cloud.firestore {
       allow update: if souAdmin();
     }
 
+    // organizadoresEvento/{eventoId}::{uid} (2026-12-04, pedido explícito do
+    // usuário — "na mac não tem o certificado/declaração da organização do
+    // evento") — pessoa marcada como parte da organização/comissão de um
+    // evento, atribuída por fora pela organização/admin. Mesmo padrão de
+    // permissão de monitoresEvento acima.
+    match /organizadoresEvento/{id} {
+      allow read: if logado() && (
+        resource == null ||
+        souAdmin() ||
+        (meuPapel() == "organizacao" && resource.data.eventoId in meusEventos()) ||
+        resource.data.uid == request.auth.uid
+      );
+      allow create: if logado() && (
+        souAdmin() ||
+        (meuPapel() == "organizacao" && request.resource.data.eventoId in meusEventos())
+      );
+      allow delete: if logado() && (
+        souAdmin() ||
+        (meuPapel() == "organizacao" && resource.data.eventoId in meusEventos())
+      );
+      allow update: if souAdmin();
+    }
+
     // suplentesEvento/{eventoId}::{uid} (2026-11-27, pedido explícito do
     // usuário) — professor (avaliador/orientador/moderador) de sobreaviso
     // pra um evento de TCC, caso precise substituir alguém no dia da

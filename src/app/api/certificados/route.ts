@@ -6,7 +6,14 @@ import { periodosDoEvento, presencaMinimaDoEvento } from "@/lib/periodosPresenca
 import { ASSINANTES_CERTIFICADO, type AssinanteCertificado } from "@/lib/assinantesCertificado";
 import { obterNumeroRegistro, numeroRegistroExistente } from "@/lib/registroCertificados";
 
-type Papel = "aluno" | "avaliador" | "moderador" | "orientador" | "monitor" | "participante";
+type Papel =
+  | "aluno"
+  | "avaliador"
+  | "moderador"
+  | "orientador"
+  | "monitor"
+  | "organizador"
+  | "participante";
 
 function slug(texto: string): string {
   return texto
@@ -65,6 +72,7 @@ export async function GET(request: Request) {
     papel !== "avaliador" &&
     papel !== "moderador" &&
     papel !== "monitor" &&
+    papel !== "organizador" &&
     papel !== "orientador" &&
     papel !== "participante"
   ) {
@@ -621,6 +629,83 @@ export async function GET(request: Request) {
       headers: {
         "Content-Type": "application/pdf",
         "Content-Disposition": `attachment; filename="declaracao-monitor-${slug(monitor.nome as string)}.pdf"`,
+      },
+    });
+  }
+
+  // Declaração de organização (2026-12-04, pedido explícito do usuário —
+  // "na mac não tem o certificado/declaração da organização do evento") —
+  // mesmo espírito de monitor acima (cargo atribuído por fora pela própria
+  // organização/admin, nunca via trabalho/inscrição), mas sem o caso
+  // especial de presença por QR do evento "simples": quem organiza não
+  // precisa confirmar presença, só precisa que a organização libere.
+  if (papel === "organizador") {
+    const eventoId = url.searchParams.get("eventoId");
+    if (!eventoId) {
+      return NextResponse.json({ erro: "eventoId é obrigatório." }, { status: 400 });
+    }
+
+    const ehStaff =
+      chamador?.papel === "admin" ||
+      (chamador?.papel === "organizacao" &&
+        (chamador?.eventosPermitidos ?? []).includes(eventoId));
+    const uidAlvo = ehStaff ? (url.searchParams.get("uidAlvo") ?? uid) : uid;
+
+    const organizadorSnap = await db.doc(`organizadoresEvento/${eventoId}::${uidAlvo}`).get();
+    const organizador = organizadorSnap.data();
+    if (!organizador) {
+      return NextResponse.json(
+        { erro: "Você não está marcado como organização nesse evento." },
+        { status: 400 },
+      );
+    }
+
+    const eventoSnap = await db.doc(`eventos/${eventoId}`).get();
+    const evento = eventoSnap.data();
+    if (!evento) {
+      return NextResponse.json({ erro: "Evento não encontrado." }, { status: 404 });
+    }
+
+    if (!organizador.certificadoLiberado && !ehStaff) {
+      return NextResponse.json(
+        {
+          erro:
+            "A organização ainda não liberou os certificados desse evento — aguarde a liberação.",
+        },
+        { status: 400 },
+      );
+    }
+
+    const faltando = faltandoDadosEvento(evento);
+    if (faltando.length > 0) {
+      return NextResponse.json(
+        {
+          erro: `O evento "${evento.nome}" ainda não tem os seguintes dados de certificado configurados: ${faltando.join(", ")}. Peça pro admin preencher em Eventos → Certificado.`,
+        },
+        { status: 400 },
+      );
+    }
+
+    const hoje = new Date().toISOString().slice(0, 10);
+    const buffer = await renderToBuffer(
+      DeclaracaoPDF({
+        nome: organizador.nome as string,
+        papel: "organizador",
+        eventoNome: evento.nome as string,
+        dataRealizacao: evento.dataRealizacao as string,
+        dataRealizacaoFim: (evento.dataRealizacaoFim as string) || undefined,
+        cargaHoraria: evento.cargaHoraria as number,
+        assinantes: resolverAssinantes(evento),
+        dataAssinatura: hoje,
+        logoCabecalhoId: evento.logoCertificadoId as string | undefined,
+        modeloIlustrado: !evento.tipo,
+      }),
+    );
+
+    return new NextResponse(new Uint8Array(buffer), {
+      headers: {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `attachment; filename="declaracao-organizacao-${slug(organizador.nome as string)}.pdf"`,
       },
     });
   }

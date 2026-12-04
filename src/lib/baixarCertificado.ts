@@ -8,7 +8,7 @@ type ChaveCertificado =
   // emitindo em nome de outra pessoa (tela Declarações → Emitir certificado);
   // pra auto-atendimento normal, omitir e a rota usa o próprio uid de quem
   // chama.
-  | { papel: "avaliador" | "moderador" | "monitor"; eventoId: string; uidAlvo?: string }
+  | { papel: "avaliador" | "moderador" | "monitor" | "organizador"; eventoId: string; uidAlvo?: string }
   // Orientador nunca é auto-atendimento — é texto livre no trabalho, sem
   // conta vinculada, só admin/organização emite (ver /api/certificados).
   // coorientador (2026-10-27): índice em trabalho.nomesCoorientadores — mesma

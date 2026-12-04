@@ -561,7 +561,14 @@ function PaginaApresentacao({
 }
 
 const PAPEL_TEXTO: Record<
-  "avaliador" | "moderador" | "orientador" | "coorientador" | "monitor" | "participante" | "aluno",
+  | "avaliador"
+  | "moderador"
+  | "orientador"
+  | "coorientador"
+  | "monitor"
+  | "organizador"
+  | "participante"
+  | "aluno",
   string
 > = {
   avaliador: "avaliador(a) dos trabalhos",
@@ -570,6 +577,9 @@ const PAPEL_TEXTO: Record<
   // Coorientador (2026-10-27) — texto livre no trabalho, igual ao orientador.
   coorientador: "coorientador(a) de projeto",
   monitor: "monitor(a) de apoio ao evento",
+  // Organização do evento (2026-12-04, pedido explícito do usuário — "na
+  // mac não tem o certificado/declaração da organização do evento").
+  organizador: "organizador(a) do evento",
   // Certificado de participação (2026-09-22) — evento "simples", sem
   // trabalho por trás, só a inscrição paga (ou gratuita) da pessoa.
   participante: "participante",
@@ -731,7 +741,15 @@ const estiloDeclaracao = StyleSheet.create({
 
 export type DadosDeclaracao = {
   nome: string;
-  papel: "avaliador" | "moderador" | "orientador" | "coorientador" | "monitor" | "participante" | "aluno";
+  papel:
+    | "avaliador"
+    | "moderador"
+    | "orientador"
+    | "coorientador"
+    | "monitor"
+    | "organizador"
+    | "participante"
+    | "aluno";
   eventoNome: string;
   dataRealizacao: string;
   // Opcional (2026-09-30) — só vem preenchido pra evento "simples" de mais
