@@ -31,7 +31,17 @@ import { NAV_ORIENTADOR } from "@/lib/navOrientador";
  * ampliado pra aceitar "orientador" — sem isso o link levaria a pessoa até
  * lá só pra ser redirecionada de volta. */
 export function navParaPerfil(perfil: PerfilUsuario) {
-  const itens = [{ label: "Início", href: ROTA_POR_PAPEL[perfil.papel], icon: LayoutGrid }];
+  // Cargo duplo (2026-12-04, achado real do usuário — "Início" levava pro
+  // /dashboard de admin em vez de voltar pro /professor): quem está aqui com
+  // papel "admin"/"organizacao" só chegou nessas telas através do /professor
+  // (ver temCargoDuplo em auth.tsx) — ROTA_POR_PAPEL[perfil.papel] pra essas
+  // duas sempre aponta pro /dashboard, que é o cargo PRIMÁRIO, não a visão
+  // de onde essa pessoa veio.
+  const inicioHref =
+    perfil.papel === "admin" || perfil.papel === "organizacao"
+      ? "/professor"
+      : ROTA_POR_PAPEL[perfil.papel];
+  const itens = [{ label: "Início", href: inicioHref, icon: LayoutGrid }];
 
   const souAvaliacao =
     temPapel(perfil, "avaliador") || temPapel(perfil, "moderador") || temPapel(perfil, "orientador");

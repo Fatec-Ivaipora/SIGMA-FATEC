@@ -21,7 +21,7 @@ export function AlternadorCargo({
   ativo,
 }: AlternadorCargoProps) {
   return (
-    <div className="relative mb-3 inline-flex gap-1 rounded-full border border-fatec-line bg-fatec-navy-50 p-1 text-sm font-semibold">
+    <div className="relative mb-3 inline-flex self-start gap-1 rounded-full border border-fatec-line bg-fatec-navy-50 p-1 text-sm font-semibold">
       <span
         className={`absolute inset-y-1 left-1 w-32 rounded-full bg-white shadow-sm transition-transform duration-300 ease-out ${
           ativo === "secundario" ? "translate-x-[8.25rem]" : "translate-x-0"
