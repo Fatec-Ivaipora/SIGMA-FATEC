@@ -7,7 +7,11 @@ import { navParaPerfil } from "@/lib/navAvaliacao";
 import { useRequireAuth } from "@/lib/useRequireAuth";
 import { baixarCertificado } from "@/lib/baixarCertificado";
 
-type Papel = "avaliador" | "moderador";
+// "organizador" (2026-12-04, achado real do usuário — cadastrado na comissão
+// organizadora de um evento, "minha conta não tem o certificado de
+// organização"): vem de organizadoresEvento, não de trabalhos, mas entra na
+// mesma lista — ver GET /api/certificados/minhas-declaracoes.
+type Papel = "avaliador" | "moderador" | "organizador";
 
 type Grupo = {
   eventoId: string;
@@ -110,8 +114,8 @@ export default function AvaliadorCertificacoesPage() {
             Certificações
           </h1>
           <p className="text-sm text-fatec-muted">
-            Declarações emitidas por sua participação como avaliador(a) ou
-            moderador(a) — uma por evento.
+            Declarações emitidas por sua participação como avaliador(a),
+            moderador(a) ou organização — uma por evento.
           </p>
         </header>
 
@@ -133,7 +137,8 @@ export default function AvaliadorCertificacoesPage() {
               </p>
               <p className="max-w-sm text-sm text-fatec-muted">
                 Declarações aparecem aqui assim que um trabalho que você
-                avaliou ou moderou tiver o resultado final aceito — o
+                avaliou ou moderou tiver o resultado final aceito, ou quando
+                você entrar na comissão organizadora de um evento — o
                 download libera depois que a organização confirmar o evento.
               </p>
             </div>
@@ -155,7 +160,11 @@ export default function AvaliadorCertificacoesPage() {
                           {g.eventoNome}
                         </p>
                         <p className="text-sm text-fatec-muted">
-                          {g.papel === "avaliador" ? "Avaliação" : "Apresentação"}
+                          {g.papel === "avaliador"
+                            ? "Avaliação"
+                            : g.papel === "moderador"
+                              ? "Apresentação"
+                              : "Organização"}
                         </p>
                       </div>
                       {g.algumLiberado ? (

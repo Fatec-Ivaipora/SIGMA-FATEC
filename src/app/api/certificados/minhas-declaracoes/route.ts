@@ -35,12 +35,18 @@ export async function GET(request: Request) {
 
   try {
     const db = getAdminDb();
-    const [comoAvaliador, comoModerador] = await Promise.all([
+    const [comoAvaliador, comoModerador, comoOrganizador] = await Promise.all([
       db.collection("trabalhos").where("avaliadorUid", "==", uid).where("status", "==", "aceito").get(),
       db.collection("trabalhos").where("moderadorUid", "==", uid).where("status", "==", "aceito").get(),
+      // Organizador (2026-12-04, achado real do usuário — cadastrado como
+      // organizador da comissão de um evento, mas sem essa tela mostrar
+      // nenhuma declaração pra baixar) — liberado junto do botão "Liberar
+      // certificados" de Trabalhos (ver organizadoresPendentesDeLiberacao em
+      // trabalhos/page.tsx), não depende de nenhum trabalho/presença.
+      db.collection("organizadoresEvento").where("uid", "==", uid).get(),
     ]);
 
-    type Grupo = { eventoId: string; papel: "avaliador" | "moderador"; liberado: boolean };
+    type Grupo = { eventoId: string; papel: "avaliador" | "moderador" | "organizador"; liberado: boolean };
     const grupos = new Map<string, Grupo>();
     const registrar = (eventoId: string, papel: Grupo["papel"], liberado: boolean) => {
       const chave = `${eventoId}_${papel}`;
@@ -50,6 +56,7 @@ export async function GET(request: Request) {
     };
     for (const d of comoAvaliador.docs) registrar(d.data().eventoId as string, "avaliador", d.data().certificadoLiberado === true);
     for (const d of comoModerador.docs) registrar(d.data().eventoId as string, "moderador", d.data().certificadoLiberado === true);
+    for (const d of comoOrganizador.docs) registrar(d.data().eventoId as string, "organizador", d.data().certificadoLiberado === true);
 
     const eventoIds = [...new Set([...grupos.values()].map((g) => g.eventoId))];
     const eventos = eventoIds.length ? await db.getAll(...eventoIds.map((id) => db.doc(`eventos/${id}`))) : [];
