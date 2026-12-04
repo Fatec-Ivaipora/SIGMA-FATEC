@@ -571,14 +571,19 @@ function CardEventoAdmin({
         )}
         {/* Organização do evento (2026-12-04, pedido explícito do usuário —
             "na mac não tem o certificado/declaração da organização do
-            evento") — disponível em qualquer tipo de evento, diferente de
-            Monitores/Suplentes que trocam conforme o tipo. */}
-        <AcaoEvento
-          icone={Briefcase}
-          cor="navy"
-          label="Organização"
-          onClick={onAbrirOrganizadores}
-        />
+            evento"). Só evento sem `tipo` tem isso (2026-12-04, pedido
+            explícito do usuário: "nem todo evento tem organização, por hora
+            somente o tipo mac e o da semana de medicina" — e essa última
+            também é um evento sem `tipo`, mesma categoria da MAC) —
+            "simples"/"tcc" nunca mostram esse botão. */}
+        {!simples && !tcc && (
+          <AcaoEvento
+            icone={Briefcase}
+            cor="navy"
+            label="Organização"
+            onClick={onAbrirOrganizadores}
+          />
+        )}
         <AcaoEvento icone={Settings} cor="navy" label="Configurações" onClick={onConfigurarEvento} />
         <AcaoEvento
           icone={certificadoConfigurado ? Award : AlertTriangle}

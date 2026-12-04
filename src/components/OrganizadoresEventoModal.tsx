@@ -1,14 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Briefcase, Check, X } from "lucide-react";
+import { Briefcase, X } from "lucide-react";
 import { Modal } from "@/components/Modal";
 import { useUsuarios } from "@/lib/data/usuarios";
 import {
   useOrganizadoresDoEvento,
   adicionarOrganizador,
   removerOrganizador,
-  alternarLiberacaoOrganizador,
 } from "@/lib/data/organizadores";
 
 /** Gestão de quem faz parte da organização/comissão de um evento (2026-12-04,
@@ -16,7 +15,14 @@ import {
  * organização do evento"). Diferente de Monitores (sempre aluno inscrito no
  * evento), quem organiza costuma já ter conta admin/organização/professor no
  * sistema — por isso busca em TODOS os usuários cadastrados, não só quem se
- * inscreveu no evento. */
+ * inscreveu no evento.
+ *
+ * Sem botão de liberar aqui dentro de propósito (2026-12-04, pedido
+ * explícito do usuário: "não quero um botão separado, quero que quando for
+ * clicado para liberar certificado o da organização seja liberado junto
+ * porque eles não dependem de nada para receber") — a liberação sai junto
+ * do botão "Liberar certificados" da tela de Trabalhos, mesmo mecanismo de
+ * monitor (ver liberarTodosCertificados em src/app/trabalhos/page.tsx). */
 export function OrganizadoresEventoModal({
   open,
   eventoId,
@@ -32,7 +38,6 @@ export function OrganizadoresEventoModal({
   const { usuarios } = useUsuarios();
   const [busca, setBusca] = useState("");
   const [adicionando, setAdicionando] = useState<string | null>(null);
-  const [alternando, setAlternando] = useState<string | null>(null);
 
   const sugestoes = useMemo(() => {
     const termo = busca.trim().toLowerCase();
@@ -57,28 +62,14 @@ export function OrganizadoresEventoModal({
     }
   }
 
-  // Liberação manual, por pessoa (2026-12-04) — diferente de monitor (que só
-  // libera junto do botão "Emitir certificados" da tela de Trabalhos),
-  // organização existe em qualquer tipo de evento (inclusive "simples", que
-  // nem passa por aquela tela), então precisa de um jeito próprio de liberar
-  // que não dependa do tipo do evento.
-  async function alternarLiberacao(uid: string, liberadoAtual: boolean) {
-    setAlternando(uid);
-    try {
-      await alternarLiberacaoOrganizador(eventoId, uid, !liberadoAtual);
-    } finally {
-      setAlternando(null);
-    }
-  }
-
   return (
     <Modal open={open} onClose={onClose} title={`Organização — ${eventoNome}`}>
       <div className="flex flex-col gap-5">
         <p className="text-sm text-fatec-muted">
           Quem faz parte da comissão organizadora desse evento — não precisa
           submeter trabalho nem se inscrever, só já ter conta no sistema.
-          Clique em &quot;Liberar&quot; pra pessoa poder baixar a própria
-          declaração de organização.
+          Recebe a declaração de organização junto com o botão &quot;Liberar
+          certificados&quot; da tela de Trabalhos, sem nenhum outro requisito.
         </p>
 
         <div className="relative">
@@ -126,19 +117,6 @@ export function OrganizadoresEventoModal({
                     <p className="truncate text-sm font-medium text-fatec-navy-900">{o.nome}</p>
                     <p className="truncate text-xs text-fatec-muted">{o.email}</p>
                   </div>
-                  <button
-                    type="button"
-                    disabled={alternando === o.uid}
-                    onClick={() => alternarLiberacao(o.uid, !!o.certificadoLiberado)}
-                    className={`flex flex-none items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
-                      o.certificadoLiberado
-                        ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200"
-                        : "bg-fatec-navy-50 text-fatec-muted hover:bg-fatec-navy-100"
-                    }`}
-                  >
-                    {o.certificadoLiberado && <Check className="h-3 w-3" strokeWidth={2.5} />}
-                    {o.certificadoLiberado ? "Liberado" : "Liberar"}
-                  </button>
                   <button
                     type="button"
                     aria-label={`Remover ${o.nome}`}

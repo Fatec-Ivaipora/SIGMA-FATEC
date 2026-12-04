@@ -44,6 +44,7 @@ import {
 import { useUsuarios, type UsuarioRegistro } from "@/lib/data/usuarios";
 import { useInscritosDoEvento } from "@/lib/data/inscricoes";
 import { useMonitoresDoEvento } from "@/lib/data/monitores";
+import { useOrganizadoresDoEvento } from "@/lib/data/organizadores";
 import {
   notificarAtribuicao,
   notificarStatusTrabalho,
@@ -1315,6 +1316,16 @@ export default function TrabalhosAdminPage() {
   const { monitores: monitoresDoEventoAtual } = useMonitoresDoEvento(
     eventoId !== "todos" ? eventoId : undefined,
   );
+  // Organização do evento — mesmo espírito de monitor acima, mas sem
+  // nenhum requisito pra receber (2026-12-04, pedido explícito do usuário —
+  // "não quero um botão separado, quero que quando for clicado para
+  // liberar certificado o da organização seja liberado junto porque eles
+  // não dependem de nada para receber"): "Liberar certificados" já libera
+  // todo mundo marcado como organização desse evento, sem checar nada além
+  // de já não estar liberado.
+  const { organizadores: organizadoresDoEventoAtual } = useOrganizadoresDoEvento(
+    eventoId !== "todos" ? eventoId : undefined,
+  );
 
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
   const [modalEnviar, setModalEnviar] = useState(false);
@@ -1920,6 +1931,11 @@ export default function TrabalhosAdminPage() {
     [monitoresDoEventoAtual],
   );
 
+  const organizadoresPendentesDeLiberacao = useMemo(
+    () => organizadoresDoEventoAtual.filter((o) => !o.certificadoLiberado),
+    [organizadoresDoEventoAtual],
+  );
+
   // Quantas PESSOAS vão ganhar certificado individual, não quantos
   // trabalhos (2026-11-13, pedido explícito do usuário — "quero que lá
   // apareça quantos certificados vão ser criados individualmente, porque
@@ -1930,8 +1946,10 @@ export default function TrabalhosAdminPage() {
       trabalhosPendentesDeLiberacao.reduce(
         (soma, t) => soma + 1 + (t.participantesUids?.length ?? 0),
         0,
-      ) + monitoresPendentesDeLiberacao.length,
-    [trabalhosPendentesDeLiberacao, monitoresPendentesDeLiberacao],
+      ) +
+      monitoresPendentesDeLiberacao.length +
+      organizadoresPendentesDeLiberacao.length,
+    [trabalhosPendentesDeLiberacao, monitoresPendentesDeLiberacao, organizadoresPendentesDeLiberacao],
   );
 
   // Checkbox de seleção também aparece no Resultado Final (2026-08-31) —
@@ -2204,6 +2222,11 @@ export default function TrabalhosAdminPage() {
     }
     for (const m of monitoresPendentesDeLiberacao) {
       batch.update(doc(db, "monitoresEvento", m.id), {
+        certificadoLiberado: true,
+      });
+    }
+    for (const o of organizadoresPendentesDeLiberacao) {
+      batch.update(doc(db, "organizadoresEvento", o.id), {
         certificadoLiberado: true,
       });
     }
@@ -3190,7 +3213,8 @@ export default function TrabalhosAdminPage() {
                           type="button"
                           disabled={
                             trabalhosPendentesDeLiberacao.length === 0 &&
-                            monitoresPendentesDeLiberacao.length === 0
+                            monitoresPendentesDeLiberacao.length === 0 &&
+                            organizadoresPendentesDeLiberacao.length === 0
                           }
                           onClick={() => {
                             liberarTodosCertificados();
