@@ -84,10 +84,16 @@ export async function GET(request: Request) {
   const chamadorSnap = await db.doc(`usuarios/${uid}`).get();
   const chamador = chamadorSnap.data();
 
-  // Orientador nunca é auto-atendimento (2026-09-11) — é só texto livre no
-  // trabalho, sem conta vinculada, então só admin/organização emite, sempre
-  // a partir de um trabalho de verdade (nunca aceita o nome vindo solto do
-  // client, sempre lê trabalho.nomeOrientador do Firestore).
+  // Coorientador continua nunca sendo auto-atendimento (2026-09-11) — é só
+  // texto livre no trabalho (nomesCoorientadores), sem conta vinculada,
+  // então só admin/organização emite, sempre a partir de um trabalho de
+  // verdade (nunca aceita o nome vindo solto do client, sempre lê
+  // trabalho.nomeOrientador/nomesCoorientadores do Firestore). O orientador
+  // PRINCIPAL de TCC já é diferente (2026-12-04, achado real do usuário —
+  // "também tem que dar de orientador aqui na tela"): desde que ganhou
+  // orientadorUid de verdade (escolhido no OrientadorPicker, ver comentário
+  // em src/lib/data/trabalhos.ts), ele pode baixar a própria declaração
+  // igual avaliador/moderador — ver souEsteOrientador abaixo.
   if (papel === "orientador") {
     const trabalhoId = url.searchParams.get("trabalhoId");
     if (!trabalhoId) {
@@ -98,13 +104,15 @@ export async function GET(request: Request) {
     if (!trabalho) {
       return NextResponse.json({ erro: "Trabalho não encontrado." }, { status: 404 });
     }
-    if (!ehStaffDoEvento(chamador, trabalho.eventoId)) {
+    const indiceCoorientador = url.searchParams.get("coorientador");
+    const ehStaff = ehStaffDoEvento(chamador, trabalho.eventoId);
+    const souEsteOrientador = indiceCoorientador === null && trabalho.orientadorUid === uid;
+    if (!ehStaff && !souEsteOrientador) {
       return NextResponse.json({ erro: "Sem permissão." }, { status: 403 });
     }
     // Coorientador (2026-10-27) — mesma rota, com `coorientador=<índice>`
     // apontando pra uma posição de trabalho.nomesCoorientadores. O nome
     // também é sempre lido do Firestore, nunca vindo do client.
-    const indiceCoorientador = url.searchParams.get("coorientador");
     let nomeDeclarado: string;
     let papelDeclarado: "orientador" | "coorientador";
     if (indiceCoorientador !== null) {
@@ -130,6 +138,12 @@ export async function GET(request: Request) {
     if (trabalho.status !== "aceito") {
       return NextResponse.json(
         { erro: "Esse trabalho ainda não teve o resultado final aceito." },
+        { status: 400 },
+      );
+    }
+    if (!ehStaff && !trabalho.certificadoLiberado) {
+      return NextResponse.json(
+        { erro: "Esse certificado ainda não foi liberado pela organização." },
         { status: 400 },
       );
     }

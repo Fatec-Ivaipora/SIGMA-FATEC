@@ -11,23 +11,28 @@ import { baixarCertificado } from "@/lib/baixarCertificado";
 // organizadora de um evento, "minha conta não tem o certificado de
 // organização"): vem de organizadoresEvento, não de trabalhos, mas entra na
 // mesma lista — ver GET /api/certificados/minhas-declaracoes.
-type Papel = "avaliador" | "moderador" | "organizador";
+// "orientador" (2026-12-04, achado real do usuário — "também tem que dar de
+// orientador aqui na tela"): só o orientador PRINCIPAL de TCC tem conta
+// vinculada (orientadorUid) — ver mesma rota. Único papel que baixa por
+// trabalhoId em vez de eventoId (ver baixar() abaixo).
+type Papel = "avaliador" | "moderador" | "organizador" | "orientador";
 
 type Grupo = {
   eventoId: string;
   eventoNome: string;
   papel: Papel;
   algumLiberado: boolean;
+  trabalhoId?: string;
 };
 
 export default function AvaliadorCertificacoesPage() {
   // "orientador" (2026-11-17, pedido explícito do usuário — ver comentário
-  // em navAvaliacao.ts) — alcança a tela igual avaliador/moderador; sem
-  // trabalho nenhum com avaliadorUid/moderadorUid (é o caso normal de um
-  // orientador só de TCC), `grupos` abaixo fica vazio e a tela mostra o
-  // mesmo estado vazio que já mostraria pra um avaliador sem certificado
-  // nenhum ainda — certificado de banca de TCC é outra tela
-  // ("Minhas bancas" em /avaliador/banca), não essa aqui.
+  // em navAvaliacao.ts) — alcança a tela igual avaliador/moderador. Desde
+  // 2026-12-04 ("também tem que dar de orientador aqui na tela") também
+  // aparece aqui a declaração individual de orientador (ver
+  // minhas-declaracoes/route.ts, que busca por orientadorUid) — diferente do
+  // certificado de BANCA de TCC (3 membros juntos num documento só), que
+  // continua em "Minhas bancas" (/avaliador/banca), não aqui.
   //
   // "professor" (2026-11-27, pedido explícito do usuário — "precisa corrigir
   // para os perfis que foram moderadores e avaliadores conseguirem baixar").
@@ -67,9 +72,21 @@ export default function AvaliadorCertificacoesPage() {
           return;
         }
         setGrupos(
-          ((corpo.declaracoes ?? []) as { eventoId: string; eventoNome: string; papel: Papel; liberado: boolean }[]).map(
-            (d) => ({ eventoId: d.eventoId, eventoNome: d.eventoNome, papel: d.papel, algumLiberado: d.liberado }),
-          ),
+          (
+            (corpo.declaracoes ?? []) as {
+              eventoId: string;
+              eventoNome: string;
+              papel: Papel;
+              liberado: boolean;
+              trabalhoId?: string;
+            }[]
+          ).map((d) => ({
+            eventoId: d.eventoId,
+            eventoNome: d.eventoNome,
+            papel: d.papel,
+            algumLiberado: d.liberado,
+            trabalhoId: d.trabalhoId,
+          })),
         );
       } catch {
         if (!cancelado) setErroLista("Não foi possível carregar as declarações.");
@@ -87,10 +104,14 @@ export default function AvaliadorCertificacoesPage() {
     const chave = `${g.eventoId}_${g.papel}`;
     setErroChave(null);
     setBaixandoChave(chave);
-    const resultado = await baixarCertificado(user, {
-      papel: g.papel,
-      eventoId: g.eventoId,
-    });
+    // Orientador baixa por trabalhoId, não por eventoId — é a única exceção
+    // (ver comentário no tipo Papel acima e em minhas-declaracoes/route.ts).
+    const resultado =
+      g.papel === "orientador"
+        ? g.trabalhoId
+          ? await baixarCertificado(user, { papel: "orientador", trabalhoId: g.trabalhoId })
+          : ({ ok: false, erro: "Não foi possível identificar o trabalho." } as const)
+        : await baixarCertificado(user, { papel: g.papel, eventoId: g.eventoId });
     if (!resultado.ok) setErroChave({ chave, msg: resultado.erro });
     setBaixandoChave(null);
   }
@@ -115,7 +136,7 @@ export default function AvaliadorCertificacoesPage() {
           </h1>
           <p className="text-sm text-fatec-muted">
             Declarações emitidas por sua participação como avaliador(a),
-            moderador(a) ou organização — uma por evento.
+            moderador(a), orientador(a) ou organização — uma por evento.
           </p>
         </header>
 
@@ -164,7 +185,9 @@ export default function AvaliadorCertificacoesPage() {
                             ? "Avaliação"
                             : g.papel === "moderador"
                               ? "Apresentação"
-                              : "Organização"}
+                              : g.papel === "orientador"
+                                ? "Orientação"
+                                : "Organização"}
                         </p>
                       </div>
                       {g.algumLiberado ? (

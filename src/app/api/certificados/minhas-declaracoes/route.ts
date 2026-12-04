@@ -35,7 +35,7 @@ export async function GET(request: Request) {
 
   try {
     const db = getAdminDb();
-    const [comoAvaliador, comoModerador, comoOrganizador] = await Promise.all([
+    const [comoAvaliador, comoModerador, comoOrganizador, comoOrientadorTCC] = await Promise.all([
       db.collection("trabalhos").where("avaliadorUid", "==", uid).where("status", "==", "aceito").get(),
       db.collection("trabalhos").where("moderadorUid", "==", uid).where("status", "==", "aceito").get(),
       // Organizador (2026-12-04, achado real do usuário — cadastrado como
@@ -44,19 +44,45 @@ export async function GET(request: Request) {
       // certificados" de Trabalhos (ver organizadoresPendentesDeLiberacao em
       // trabalhos/page.tsx), não depende de nenhum trabalho/presença.
       db.collection("organizadoresEvento").where("uid", "==", uid).get(),
+      // Orientador de TCC (2026-12-04, achado real do usuário — "também tem
+      // que dar de orientador aqui na tela"): só o orientador PRINCIPAL tem
+      // conta vinculada de verdade (orientadorUid, escolhido no
+      // OrientadorPicker — ver comentário em src/lib/data/trabalhos.ts);
+      // coorientador continua sendo texto livre (nomesCoorientadores), sem
+      // uid, então nunca aparece aqui — só admin/organização emite esse.
+      db.collection("trabalhos").where("orientadorUid", "==", uid).where("status", "==", "aceito").get(),
     ]);
 
-    type Grupo = { eventoId: string; papel: "avaliador" | "moderador" | "organizador"; liberado: boolean };
+    type Grupo = {
+      eventoId: string;
+      papel: "avaliador" | "moderador" | "organizador" | "orientador";
+      liberado: boolean;
+      // Só usado pelo papel "orientador" — a declaração ali é emitida por
+      // trabalho (GET /api/certificados?papel=orientador&trabalhoId=...),
+      // não por evento, mas o CONTEÚDO não muda entre os TCCs que a mesma
+      // pessoa orientou no mesmo evento (só evento+nome) — qualquer um serve
+      // de representante; prioriza um que já esteja liberado.
+      trabalhoId?: string;
+    };
     const grupos = new Map<string, Grupo>();
-    const registrar = (eventoId: string, papel: Grupo["papel"], liberado: boolean) => {
+    const registrar = (
+      eventoId: string,
+      papel: Grupo["papel"],
+      liberado: boolean,
+      trabalhoId?: string,
+    ) => {
       const chave = `${eventoId}_${papel}`;
       const atual = grupos.get(chave) ?? { eventoId, papel, liberado: false };
+      if (trabalhoId && (!atual.trabalhoId || (liberado && !atual.liberado))) {
+        atual.trabalhoId = trabalhoId;
+      }
       atual.liberado = atual.liberado || liberado;
       grupos.set(chave, atual);
     };
     for (const d of comoAvaliador.docs) registrar(d.data().eventoId as string, "avaliador", d.data().certificadoLiberado === true);
     for (const d of comoModerador.docs) registrar(d.data().eventoId as string, "moderador", d.data().certificadoLiberado === true);
     for (const d of comoOrganizador.docs) registrar(d.data().eventoId as string, "organizador", d.data().certificadoLiberado === true);
+    for (const d of comoOrientadorTCC.docs) registrar(d.data().eventoId as string, "orientador", d.data().certificadoLiberado === true, d.id);
 
     const eventoIds = [...new Set([...grupos.values()].map((g) => g.eventoId))];
     const eventos = eventoIds.length ? await db.getAll(...eventoIds.map((id) => db.doc(`eventos/${id}`))) : [];
