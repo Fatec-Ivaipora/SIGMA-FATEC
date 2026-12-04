@@ -5,6 +5,7 @@ import { CertificadoBancaTCCPDF } from "@/lib/certificadosPdf";
 import { ASSINANTES_CERTIFICADO, type AssinanteCertificado } from "@/lib/assinantesCertificado";
 import { tituloExibicao } from "@/lib/tituloTrabalho";
 import { idFirestoreValido } from "@/lib/idPublico";
+import { ehStaffDoEvento } from "@/lib/server/autorizacaoEvento";
 
 function slug(texto: string): string {
   return texto
@@ -56,9 +57,7 @@ export async function GET(request: Request) {
       trabalho.alunoUid === uid ||
       trabalho.orientadorUid === uid ||
       bancaAvaliadoresUids.includes(uid) ||
-      chamador?.papel === "admin" ||
-      (chamador?.papel === "organizacao" &&
-        !!(chamador?.eventosPermitidos as string[] | undefined)?.includes(trabalho.eventoId));
+      ehStaffDoEvento(chamador, trabalho.eventoId);
     if (!autorizado) {
       return NextResponse.json({ erro: "Sem permissão." }, { status: 403 });
     }
@@ -71,10 +70,7 @@ export async function GET(request: Request) {
     // em src/lib/data/bancas.ts.
     const participantesUids = (trabalho.participantesUids as string[] | undefined) ?? [];
     const ehAluno = trabalho.alunoUid === uid || participantesUids.includes(uid);
-    const ehStaff =
-      chamador?.papel === "admin" ||
-      (chamador?.papel === "organizacao" &&
-        !!(chamador?.eventosPermitidos as string[] | undefined)?.includes(trabalho.eventoId));
+    const ehStaff = ehStaffDoEvento(chamador, trabalho.eventoId);
     if (ehAluno && !ehStaff) {
       const avaliacoesBanca =
         (trabalho.avaliacoesBanca as { alunoUid: string; certificadoLiberado?: boolean }[] | undefined) ?? [];

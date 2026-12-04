@@ -52,6 +52,7 @@ import { InscritosEventoModal } from "@/components/InscritosEventoModal";
 import { InscricaoManualModal } from "@/components/InscricaoManualModal";
 import { MonitoresEventoModal } from "@/components/MonitoresEventoModal";
 import { OrganizadoresEventoModal } from "@/components/OrganizadoresEventoModal";
+import { sincronizarOrganizadoresAoEncerrar } from "@/lib/data/organizadores";
 import { SuplentesEventoModal } from "@/components/SuplentesEventoModal";
 import { AreaComplexaModal } from "@/components/AreaComplexaModal";
 import { BannerCropModal } from "@/components/BannerCropModal";
@@ -1595,6 +1596,18 @@ export default function EventosPage() {
         // Silencioso de propósito — organizacao não tem permissão de editar
         // conta de outra pessoa; o evento já encerrou normalmente.
       }
+    }
+    // Elevação temporária de organizador (2026-12-04, ver
+    // eventosOrganizadosAtivos em src/lib/auth.tsx) — reverte/reconcede pra
+    // TODA a comissão desse evento de uma vez, nos dois sentidos (encerrar
+    // tira, reabrir devolve). Passa por /api/organizadores (Admin SDK) em
+    // vez de escrever direto, então funciona mesmo quando quem encerra não é
+    // admin (ver comentário em sincronizarOrganizadoresAoEncerrar).
+    try {
+      await sincronizarOrganizadoresAoEncerrar(evento.id, encerrando);
+    } catch {
+      // Melhor-esforço, mesmo espírito do catch acima — o evento já
+      // encerrou/reabriu normalmente mesmo se isso falhar.
     }
   }
 

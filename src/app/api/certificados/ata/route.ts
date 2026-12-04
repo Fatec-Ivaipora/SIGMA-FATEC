@@ -3,6 +3,7 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { AtaRegistroPDF } from "@/lib/certificadosPdf";
 import { ASSINANTES_CERTIFICADO } from "@/lib/assinantesCertificado";
+import { ehStaffDoEvento } from "@/lib/server/autorizacaoEvento";
 
 function slug(texto: string): string {
   return texto
@@ -45,11 +46,7 @@ export async function GET(request: Request) {
       );
     }
 
-    const souAdmin = chamador?.papel === "admin";
-    const souOrganizacaoDoEvento =
-      chamador?.papel === "organizacao" &&
-      (chamador?.eventosPermitidos ?? []).includes(eventoId);
-    if (!souAdmin && !souOrganizacaoDoEvento) {
+    if (!ehStaffDoEvento(chamador, eventoId)) {
       return NextResponse.json({ erro: "Sem permissão." }, { status: 403 });
     }
 

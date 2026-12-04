@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { presencaMinimaDoEvento } from "@/lib/periodosPresenca";
 import { obterNumeroRegistro } from "@/lib/registroCertificados";
+import { ehStaffDoEvento } from "@/lib/server/autorizacaoEvento";
 
 /** Liberar certificados de evento "simples" (2026-10-19, pedido explícito
  * do usuário) — até aqui o número de registro só nascia quando CADA
@@ -44,11 +45,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ erro: "eventoId é obrigatório." }, { status: 400 });
     }
 
-    const souAdmin = chamador?.papel === "admin";
-    const souOrganizacaoDoEvento =
-      chamador?.papel === "organizacao" &&
-      (chamador?.eventosPermitidos ?? []).includes(eventoId);
-    if (!souAdmin && !souOrganizacaoDoEvento) {
+    if (!ehStaffDoEvento(chamador, eventoId)) {
       return NextResponse.json({ erro: "Sem permissão." }, { status: 403 });
     }
 

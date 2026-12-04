@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
+import { ehStaffDoEvento } from "@/lib/server/autorizacaoEvento";
 
 /** "Em que número ficou" o contador de registro de um evento (2026-10-19,
  * pedido explícito do usuário — precisa saber onde um evento parou pra
@@ -28,11 +29,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ erro: "eventoId é obrigatório." }, { status: 400 });
     }
 
-    const souAdmin = chamador?.papel === "admin";
-    const souOrganizacaoDoEvento =
-      chamador?.papel === "organizacao" &&
-      (chamador?.eventosPermitidos ?? []).includes(eventoId);
-    if (!souAdmin && !souOrganizacaoDoEvento) {
+    if (!ehStaffDoEvento(chamador, eventoId)) {
       return NextResponse.json({ erro: "Sem permissão." }, { status: 403 });
     }
 

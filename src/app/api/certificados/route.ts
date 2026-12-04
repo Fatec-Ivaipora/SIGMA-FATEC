@@ -5,6 +5,7 @@ import { DeclaracaoPDF } from "@/lib/certificadosPdf";
 import { periodosDoEvento, presencaMinimaDoEvento } from "@/lib/periodosPresenca";
 import { ASSINANTES_CERTIFICADO, type AssinanteCertificado } from "@/lib/assinantesCertificado";
 import { obterNumeroRegistro, numeroRegistroExistente } from "@/lib/registroCertificados";
+import { ehStaffDoEvento } from "@/lib/server/autorizacaoEvento";
 
 type Papel =
   | "aluno"
@@ -97,11 +98,7 @@ export async function GET(request: Request) {
     if (!trabalho) {
       return NextResponse.json({ erro: "Trabalho não encontrado." }, { status: 404 });
     }
-    const ehStaffDoEvento =
-      chamador?.papel === "admin" ||
-      (chamador?.papel === "organizacao" &&
-        (chamador?.eventosPermitidos ?? []).includes(trabalho.eventoId));
-    if (!ehStaffDoEvento) {
+    if (!ehStaffDoEvento(chamador, trabalho.eventoId)) {
       return NextResponse.json({ erro: "Sem permissão." }, { status: 403 });
     }
     // Coorientador (2026-10-27) — mesma rota, com `coorientador=<índice>`
@@ -188,10 +185,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ erro: "Trabalho não encontrado." }, { status: 404 });
     }
 
-    const ehStaff =
-      chamador?.papel === "admin" ||
-      (chamador?.papel === "organizacao" &&
-        (chamador?.eventosPermitidos ?? []).includes(trabalho.eventoId));
+    const ehStaff = ehStaffDoEvento(chamador, trabalho.eventoId);
 
     const pertence =
       uid === trabalho.alunoUid || (trabalho.participantesUids ?? []).includes(uid);
@@ -360,10 +354,7 @@ export async function GET(request: Request) {
       );
     }
 
-    const ehStaff =
-      chamador?.papel === "admin" ||
-      (chamador?.papel === "organizacao" &&
-        (chamador?.eventosPermitidos ?? []).includes(eventoId));
+    const ehStaff = ehStaffDoEvento(chamador, eventoId);
     // uidAlvo (2026-10-01) — mesmo mecanismo já usado em avaliador/
     // moderador/monitor: admin/organização emitindo em nome de outra
     // pessoa (tela Declarações → "Emitir certificado"), achado faltando
@@ -528,10 +519,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ erro: "eventoId é obrigatório." }, { status: 400 });
     }
 
-    const ehStaff =
-      chamador?.papel === "admin" ||
-      (chamador?.papel === "organizacao" &&
-        (chamador?.eventosPermitidos ?? []).includes(eventoId));
+    const ehStaff = ehStaffDoEvento(chamador, eventoId);
     // uidAlvo (2026-09-11) — admin/organização emitindo em nome de outra
     // pessoa (tela de Declarações → "Emitir certificado"), não pra si
     // mesmo. Só staff pode mirar outro uid; qualquer um continua vendo só
@@ -645,10 +633,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ erro: "eventoId é obrigatório." }, { status: 400 });
     }
 
-    const ehStaff =
-      chamador?.papel === "admin" ||
-      (chamador?.papel === "organizacao" &&
-        (chamador?.eventosPermitidos ?? []).includes(eventoId));
+    const ehStaff = ehStaffDoEvento(chamador, eventoId);
     const uidAlvo = ehStaff ? (url.searchParams.get("uidAlvo") ?? uid) : uid;
 
     const organizadorSnap = await db.doc(`organizadoresEvento/${eventoId}::${uidAlvo}`).get();
@@ -718,10 +703,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ erro: "eventoId é obrigatório." }, { status: 400 });
   }
 
-  const ehStaff =
-    chamador?.papel === "admin" ||
-    (chamador?.papel === "organizacao" &&
-      (chamador?.eventosPermitidos ?? []).includes(eventoId));
+  const ehStaff = ehStaffDoEvento(chamador, eventoId);
   // uidAlvo (2026-09-11) — mesmo mecanismo do monitor acima, ver comentário lá.
   const uidAlvo = ehStaff ? (url.searchParams.get("uidAlvo") ?? uid) : uid;
 

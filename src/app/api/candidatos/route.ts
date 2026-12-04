@@ -135,8 +135,15 @@ export async function GET(request: Request) {
     const uid = (await getAdminAuth().verifyIdToken(idToken)).uid;
     const db = getAdminDb();
     const chamadorSnap = await db.doc(`usuarios/${uid}`).get();
-    const papelChamador = chamadorSnap.data()?.papel;
-    if (papelChamador !== "admin" && papelChamador !== "organizacao") {
+    const chamador = chamadorSnap.data();
+    const papelChamador = chamador?.papel;
+    // Inclui elevação temporária (organizador ativo, 2026-12-04, ver
+    // eventosOrganizadosAtivos em src/lib/auth.tsx) — lista não é escopada
+    // por evento (candidato não está ligado a nenhum evento ainda), então
+    // qualquer organização ativa de algum evento basta, igual já vale pra
+    // organizacao de verdade aqui.
+    const souOrganizacaoAtiva = ((chamador?.eventosOrganizadosAtivos ?? []) as string[]).length > 0;
+    if (papelChamador !== "admin" && papelChamador !== "organizacao" && !souOrganizacaoAtiva) {
       return NextResponse.json({ erro: "Sem permissão." }, { status: 403 });
     }
 

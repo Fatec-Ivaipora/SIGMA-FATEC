@@ -27,7 +27,12 @@ export async function POST(request: Request) {
     const chamadorDoc = await getAdminDb().doc(`usuarios/${chamadorUid}`).get();
     const chamador = chamadorDoc.data();
     const souAdmin = chamador?.papel === "admin";
-    const souOrganizacao = chamador?.papel === "organizacao";
+    // Inclui elevação temporária (organizador ativo, 2026-12-04, ver
+    // eventosOrganizadosAtivos em src/lib/auth.tsx) — tela Usuários não é
+    // escopada por evento aqui, então qualquer organização ativa basta.
+    const souOrganizacao =
+      chamador?.papel === "organizacao" ||
+      ((chamador?.eventosOrganizadosAtivos ?? []) as string[]).length > 0;
     if (!souAdmin && !souOrganizacao) {
       return NextResponse.json({ erro: "Sem permissão." }, { status: 403 });
     }

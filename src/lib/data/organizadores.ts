@@ -1,18 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import {
-  collection,
-  deleteDoc,
-  doc,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  where,
-} from "firebase/firestore";
-import { db } from "@/lib/firebase";
-import { caixaAltaNome } from "@/lib/textoNome";
+import { collection, onSnapshot, query, where } from "firebase/firestore";
+import { auth, db } from "@/lib/firebase";
 
 /** organizadoresEvento/{eventoId}::{uid} (2026-12-04, pedido explícito do
  * usuário — "na mac não tem o certificado/declaração da organização do
@@ -57,19 +47,52 @@ export function useOrganizadoresDoEvento(eventoId: string | undefined) {
   return { organizadores, carregando };
 }
 
+// Passa por /api/organizadores (Admin SDK), não escreve direto do client
+// (2026-12-04) — essa ação também precisa gravar eventosOrganizadosAtivos no
+// usuarios/{uid} DA OUTRA pessoa (a elevação temporária, ver src/lib/auth.tsx),
+// e firestore.rules só deixa admin editar doc de outra conta; organizacao/
+// organizador cadastrando um colega (ação comum) tomaria permission-denied
+// nessa segunda escrita se fosse direto do client. Ver rota pra detalhes.
+async function chamarApiOrganizadores(
+  metodo: "POST" | "DELETE" | "PATCH",
+  corpo: Record<string, unknown>,
+) {
+  const idToken = await auth.currentUser?.getIdToken();
+  const resposta = await fetch("/api/organizadores", {
+    method: metodo,
+    headers: { Authorization: `Bearer ${idToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify(corpo),
+  });
+  if (!resposta.ok) {
+    const { erro } = await resposta.json().catch(() => ({ erro: "Erro ao salvar organizador." }));
+    throw new Error(erro ?? "Erro ao salvar organizador.");
+  }
+}
+
 export async function adicionarOrganizador(
   eventoId: string,
   pessoa: { uid: string; nome: string; email: string },
 ) {
-  await setDoc(doc(db, "organizadoresEvento", `${eventoId}::${pessoa.uid}`), {
-    eventoId,
-    uid: pessoa.uid,
-    nome: caixaAltaNome(pessoa.nome),
-    email: pessoa.email,
-    criadoEm: serverTimestamp(),
-  });
+  await chamarApiOrganizadores("POST", { eventoId, ...pessoa });
 }
 
 export async function removerOrganizador(eventoId: string, uid: string) {
-  await deleteDoc(doc(db, "organizadoresEvento", `${eventoId}::${uid}`));
+  const idToken = await auth.currentUser?.getIdToken();
+  const resposta = await fetch(`/api/organizadores?eventoId=${eventoId}&uid=${uid}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${idToken}` },
+  });
+  if (!resposta.ok) {
+    const { erro } = await resposta.json().catch(() => ({ erro: "Erro ao remover organizador." }));
+    throw new Error(erro ?? "Erro ao remover organizador.");
+  }
+}
+
+/** Chamado de alternarEncerrado em eventos/page.tsx — sincroniza de uma vez
+ * a elevação de TODA a comissão desse evento (ver PATCH /api/organizadores),
+ * igual rebaixarQuemFicouSemEvento já faz pra avaliador/moderador. Melhor-
+ * esforço: se falhar (ex. evento sem organizadores cadastrados ainda não dá
+ * erro; falha de rede/permissão não deve travar o encerrar em si). */
+export async function sincronizarOrganizadoresAoEncerrar(eventoId: string, encerrando: boolean) {
+  await chamarApiOrganizadores("PATCH", { eventoId, encerrando });
 }

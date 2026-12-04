@@ -344,7 +344,16 @@ export function useEventos(perfil: PerfilUsuario | null | undefined) {
     if (!perfil) return;
 
     const restrito = perfil.papel !== "admin";
-    if (restrito && (!perfil.eventosPermitidos || perfil.eventosPermitidos.length === 0)) {
+    // Inclui também os eventos de uma elevação temporária (organizador
+    // ativo, 2026-12-04, ver eventosOrganizadosAtivos em src/lib/auth.tsx) —
+    // pessoa com papel "professor" cadastrada como organização da MAC
+    // precisa ver o evento aqui igualzinho uma conta "organizacao" de
+    // verdade veria.
+    const idsPermitidos = [
+      ...(perfil.eventosPermitidos ?? []),
+      ...(perfil.eventosOrganizadosAtivos ?? []),
+    ];
+    if (restrito && idsPermitidos.length === 0) {
       Promise.resolve().then(() => {
         setEventos([]);
         setCarregando(false);
@@ -354,7 +363,7 @@ export function useEventos(perfil: PerfilUsuario | null | undefined) {
 
     const ref = collection(db, "eventos");
     const q = restrito
-      ? query(ref, where(documentId(), "in", perfil.eventosPermitidos!.slice(0, 30)))
+      ? query(ref, where(documentId(), "in", idsPermitidos.slice(0, 30)))
       : query(ref);
 
     return onSnapshot(q, (snap) => {

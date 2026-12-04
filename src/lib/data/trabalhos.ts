@@ -11,7 +11,7 @@ import {
   where,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
-import { temPapel, type PerfilUsuario } from "@/lib/auth";
+import { temPapel, souOrganizadorAtivo, type PerfilUsuario } from "@/lib/auth";
 
 export type TrabalhoStatus =
   | "submissao"
@@ -295,15 +295,23 @@ export function useTrabalhos(
       });
     }
 
-    if (perfil.papel === "organizacao") {
-      if (!perfil.eventosPermitidos || perfil.eventosPermitidos.length === 0) {
+    // Inclui elevação temporária (organizador ativo, 2026-12-04, ver
+    // eventosOrganizadosAtivos em src/lib/auth.tsx) — pessoa com papel
+    // "professor" cadastrada como organização de um evento cai aqui
+    // igualzinho uma conta "organizacao" de verdade.
+    if (perfil.papel === "organizacao" || souOrganizadorAtivo(perfil)) {
+      const idsEventos = [
+        ...(perfil.eventosPermitidos ?? []),
+        ...(perfil.eventosOrganizadosAtivos ?? []),
+      ];
+      if (idsEventos.length === 0) {
         Promise.resolve().then(() => {
           setTrabalhos([]);
           setCarregando(false);
         });
         return;
       }
-      const q = query(ref, where("eventoId", "in", perfil.eventosPermitidos.slice(0, 30)));
+      const q = query(ref, where("eventoId", "in", idsEventos.slice(0, 30)));
       return onSnapshot(q, (snap) => {
         setTrabalhos(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Trabalho));
         setCarregando(false);

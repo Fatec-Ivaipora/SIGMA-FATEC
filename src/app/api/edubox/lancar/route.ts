@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { periodosDoEvento, presencaMinimaDoEvento } from "@/lib/periodosPresenca";
+import { ehStaffDoEvento } from "@/lib/server/autorizacaoEvento";
 
 type ParticipanteEnvio = {
   uid: string;
@@ -45,12 +46,6 @@ export async function POST(request: Request) {
   const db = getAdminDb();
   const chamadorDoc = await db.doc(`usuarios/${chamadorUid}`).get();
   const chamador = chamadorDoc.data();
-  const ehStaff =
-    chamador?.papel === "admin" ||
-    (chamador?.papel === "organizacao" && (chamador?.eventosPermitidos ?? []).length > 0);
-  if (!ehStaff) {
-    return NextResponse.json({ erro: "Sem permissão." }, { status: 403 });
-  }
 
   const { eventoId, apenasStatus } = (await request.json()) as {
     eventoId?: string;
@@ -59,17 +54,14 @@ export async function POST(request: Request) {
   if (!eventoId) {
     return NextResponse.json({ erro: "eventoId é obrigatório." }, { status: 400 });
   }
+  if (!ehStaffDoEvento(chamador, eventoId)) {
+    return NextResponse.json({ erro: "Sem permissão." }, { status: 403 });
+  }
 
   const eventoSnap = await db.doc(`eventos/${eventoId}`).get();
   const evento = eventoSnap.data();
   if (!evento) {
     return NextResponse.json({ erro: "Evento não encontrado." }, { status: 404 });
-  }
-  if (
-    chamador?.papel === "organizacao" &&
-    !(chamador?.eventosPermitidos ?? []).includes(eventoId)
-  ) {
-    return NextResponse.json({ erro: "Sem permissão nesse evento." }, { status: 403 });
   }
   const eveins = Number(evento.codigoEdubox);
   if (!Number.isInteger(eveins)) {

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { obterNumerosRegistroEmLote } from "@/lib/registroCertificados";
+import { ehStaffDoEvento } from "@/lib/server/autorizacaoEvento";
 
 /** Numeração em lote do certificado de PARTICIPAÇÃO individual, pra evento
  * "completo" (com trabalho) — mesmo espírito de /api/certificados/liberar
@@ -49,10 +50,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ erro: "eventoId é obrigatório." }, { status: 400 });
     }
 
-    const souAdmin = chamador?.papel === "admin";
-    const souOrganizacaoDoEvento =
-      chamador?.papel === "organizacao" && (chamador?.eventosPermitidos ?? []).includes(eventoId);
-    if (!souAdmin && !souOrganizacaoDoEvento) {
+    if (!ehStaffDoEvento(chamador, eventoId)) {
       return NextResponse.json({ erro: "Sem permissão." }, { status: 403 });
     }
 

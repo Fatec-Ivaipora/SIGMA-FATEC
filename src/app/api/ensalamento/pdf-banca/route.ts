@@ -3,6 +3,7 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { GradeBancaPDF, type GrupoBancaParaPdf } from "@/lib/gradeBancaPdf";
 import { tituloExibicao } from "@/lib/tituloTrabalho";
+import { ehStaffDoEvento } from "@/lib/server/autorizacaoEvento";
 
 function slug(texto: string): string {
   return texto
@@ -54,9 +55,7 @@ export async function GET(request: Request) {
     if (!evento) {
       return NextResponse.json({ erro: "Evento não encontrado." }, { status: 404 });
     }
-    const ehStaff =
-      chamador?.papel === "admin" ||
-      (chamador?.papel === "organizacao" && (chamador?.eventosPermitidos ?? []).includes(eventoId));
+    const ehStaff = ehStaffDoEvento(chamador, eventoId);
     if (!ehStaff) {
       return NextResponse.json({ erro: "Sem permissão." }, { status: 403 });
     }

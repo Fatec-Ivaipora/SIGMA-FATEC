@@ -3,6 +3,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { enviarEmail, modeloEmail, URL_SISTEMA } from "@/lib/mail";
 import { registrarAtividade } from "@/lib/atividadesAdmin";
+import { ehStaffDoEvento } from "@/lib/server/autorizacaoEvento";
 
 /** Inscrição extra (2026-08-26) — organização/admin marcam manualmente um
  * aluno como pago, pra casos de pagamento feito por fora do sistema
@@ -33,11 +34,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ erro: "eventoId e alunoUid são obrigatórios." }, { status: 400 });
   }
 
-  const souAdmin = chamador?.papel === "admin";
-  const souOrganizacaoDoEvento =
-    chamador?.papel === "organizacao" &&
-    (chamador?.eventosPermitidos as string[] | undefined)?.includes(eventoId);
-  if (!souAdmin && !souOrganizacaoDoEvento) {
+  if (!ehStaffDoEvento(chamador, eventoId)) {
     return NextResponse.json(
       { erro: "Sem permissão para inscrever alguém neste evento." },
       { status: 403 },

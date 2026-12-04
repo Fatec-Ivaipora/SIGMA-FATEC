@@ -5,6 +5,7 @@ import { CertificadoGrupoApresentacaoPDF } from "@/lib/certificadosPdf";
 import { ASSINANTES_CERTIFICADO, type AssinanteCertificado } from "@/lib/assinantesCertificado";
 import { tituloExibicao } from "@/lib/tituloTrabalho";
 import { numeroRegistroExistente } from "@/lib/registroCertificados";
+import { ehStaffDoEvento } from "@/lib/server/autorizacaoEvento";
 
 function slug(texto: string): string {
   return texto
@@ -63,10 +64,7 @@ export async function GET(request: Request) {
 
     const chamadorSnap = await db.doc(`usuarios/${uid}`).get();
     const chamador = chamadorSnap.data();
-    const ehStaff =
-      chamador?.papel === "admin" ||
-      (chamador?.papel === "organizacao" &&
-        (chamador?.eventosPermitidos ?? []).includes(trabalho.eventoId));
+    const ehStaff = ehStaffDoEvento(chamador, trabalho.eventoId);
     if (!ehStaff) {
       return NextResponse.json({ erro: "Sem permissão." }, { status: 403 });
     }

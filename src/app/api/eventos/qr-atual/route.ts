@@ -3,6 +3,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { janelaAtual, codigoParaJanela, gerarSegredo, montarTextoQr } from "@/lib/qrPresenca";
 import { periodosDoEvento } from "@/lib/periodosPresenca";
+import { ehStaffDoEvento } from "@/lib/server/autorizacaoEvento";
 
 /** Código atual do QR de confirmação de presença de um evento "simples"
  * (2026-09-23) — admin/organização do evento, OU monitor DESSE evento
@@ -48,10 +49,7 @@ export async function GET(request: Request) {
     );
   }
 
-  const ehStaff =
-    chamador?.papel === "admin" ||
-    (chamador?.papel === "organizacao" &&
-      (chamador?.eventosPermitidos ?? []).includes(eventoId));
+  const ehStaff = ehStaffDoEvento(chamador, eventoId);
   let ehMonitor = false;
   if (!ehStaff) {
     const monitorSnap = await db.doc(`monitoresEvento/${eventoId}::${uid}`).get();

@@ -52,6 +52,19 @@ export type PerfilUsuario = {
   // eventoId de dentro de atribuicoesEventos. Manter em sincronia sempre que
   // atribuicoesEventos for editado (ver firestore.rules).
   eventosPermitidos?: string[];
+  // Eventos em que a pessoa está cadastrada como organizadora (ver
+  // src/lib/data/organizadores.ts) E o evento ainda não foi encerrado
+  // (2026-12-04, pedido explícito do usuário: "o cargo organização ser
+  // igual qualquer outro... a partir do momento que cadastro ele como
+  // organização do evento o menu dele muda para organização... quando o
+  // evento é encerrado eles volta somente a cargo de professor"). Dá, só
+  // nesses eventos, o mesmo acesso de quem tem papel "organizacao" de
+  // verdade — sem mudar o papel real da conta (ver souOrganizadorAtivo
+  // abaixo, useRequireAuth e firestore.rules). Mantido em sincronia pelo
+  // app (adicionarOrganizador/removerOrganizador e alternarEncerrado em
+  // eventos/page.tsx) toda vez que a pessoa entra/sai da comissão ou o
+  // evento encerra/reabre — mesmo espírito de eventosPermitidos acima.
+  eventosOrganizadosAtivos?: string[];
   // Só relevante para papel "aluno". true (ou ausente, para contas antigas)
   // = aluno matriculado na Fatec, com RA validado, sem restrição de evento.
   // false = participante externo, só pode submeter em eventos com
@@ -98,6 +111,21 @@ export function temPapel(perfil: PerfilUsuario | null | undefined, papel: Papel)
   if (perfil.papel === papel) return true;
   if (!PAPEIS_AVALIACAO.includes(papel as PapelAvaliacao)) return false;
   return !!perfil.papeisAvaliacao?.includes(papel as PapelAvaliacao);
+}
+
+/** Elevação temporária de acesso (2026-12-04) — true se a pessoa está
+ * cadastrada como organizadora ativa de algum evento (ou, com `eventoId`,
+ * daquele evento específico). Some sozinho quando o evento encerra ou ela é
+ * removida da comissão, ver comentário de eventosOrganizadosAtivos acima.
+ * Usado ao lado de temPapel(perfil, "organizacao") — nunca no lugar dele,
+ * porque uma conta "organizacao" de verdade não depende de nenhum evento em
+ * particular pra ter acesso ao menu admin. */
+export function souOrganizadorAtivo(
+  perfil: PerfilUsuario | null | undefined,
+  eventoId?: string,
+): boolean {
+  const ativos = perfil?.eventosOrganizadosAtivos ?? [];
+  return eventoId ? ativos.includes(eventoId) : ativos.length > 0;
 }
 
 type AuthState = {

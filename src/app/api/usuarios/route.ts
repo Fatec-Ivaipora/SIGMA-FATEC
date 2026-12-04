@@ -60,7 +60,14 @@ export async function POST(request: Request) {
     const chamadorDoc = await getAdminDb().doc(`usuarios/${chamadorUid}`).get();
     const chamador = chamadorDoc.data();
     const souAdmin = chamador?.papel === "admin";
-    const souOrganizacao = chamador?.papel === "organizacao";
+    // Inclui elevação temporária (organizador ativo, 2026-12-04, ver
+    // eventosOrganizadosAtivos em src/lib/auth.tsx) — pessoa com papel
+    // "professor" cadastrada como organização de um evento pode cadastrar
+    // avaliador/orientador/moderador pra ele igualzinho uma conta
+    // "organizacao" de verdade.
+    const souOrganizacao =
+      chamador?.papel === "organizacao" ||
+      ((chamador?.eventosOrganizadosAtivos ?? []) as string[]).length > 0;
     if (!souAdmin && !souOrganizacao) {
       return NextResponse.json(
         { erro: "Sem permissão pra criar usuários." },
@@ -100,7 +107,10 @@ export async function POST(request: Request) {
           { status: 403 },
         );
       }
-      const meusEventos = (chamador?.eventosPermitidos ?? []) as string[];
+      const meusEventos = [
+        ...((chamador?.eventosPermitidos ?? []) as string[]),
+        ...((chamador?.eventosOrganizadosAtivos ?? []) as string[]),
+      ];
       const eventosDoBody = (body.atribuicoesEventos ?? []).map((a) => a.eventoId);
       if (eventosDoBody.some((id) => !meusEventos.includes(id))) {
         return NextResponse.json(

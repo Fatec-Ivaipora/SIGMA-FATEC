@@ -4,6 +4,7 @@ import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { enviarEmail, modeloEmail, URL_SISTEMA } from "@/lib/mail";
 import { tituloExibicao } from "@/lib/tituloTrabalho";
 import { caixaAltaNome } from "@/lib/textoNome";
+import { ehStaffDoEvento } from "@/lib/server/autorizacaoEvento";
 
 // ⚠ EXCEÇÃO TEMPORÁRIA (2026-11-06, pedido explícito do usuário — "lembra
 // que isso é uma exceção, deixe registrado para nos próximos dias
@@ -74,9 +75,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ erro: "Selecione pelo menos 1 trabalho." }, { status: 400 });
     }
 
-    const ehStaff =
-      chamador?.papel === "admin" ||
-      (chamador?.papel === "organizacao" && (chamador?.eventosPermitidos ?? []).includes(eventoId));
+    const ehStaff = ehStaffDoEvento(chamador, eventoId);
     if (!ehStaff) {
       return NextResponse.json({ erro: "Sem permissão." }, { status: 403 });
     }

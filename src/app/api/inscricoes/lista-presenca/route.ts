@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
+import { ehStaffDoEvento } from "@/lib/server/autorizacaoEvento";
 
 /** Lista de presença de um evento "simples" pra quem tem função de ajudar
  * com isso (2026-09-30) — admin/organização (igual sempre) OU monitor
@@ -43,9 +44,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ erro: "Evento não encontrado." }, { status: 404 });
   }
 
-  const ehStaff =
-    chamador?.papel === "admin" ||
-    (chamador?.papel === "organizacao" && (chamador?.eventosPermitidos ?? []).includes(eventoId));
+  const ehStaff = ehStaffDoEvento(chamador, eventoId);
 
   let ehMonitor = false;
   if (!ehStaff && evento.tipo === "simples") {

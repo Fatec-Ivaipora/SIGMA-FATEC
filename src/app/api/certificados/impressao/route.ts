@@ -8,6 +8,7 @@ import {
 import { ASSINANTES_CERTIFICADO, type AssinanteCertificado } from "@/lib/assinantesCertificado";
 import { obterNumerosRegistroEmLote } from "@/lib/registroCertificados";
 import { tituloExibicao } from "@/lib/tituloTrabalho";
+import { ehStaffDoEvento } from "@/lib/server/autorizacaoEvento";
 
 // Centenas de certificados num PDF só: dá folga além do padrão da Vercel.
 export const maxDuration = 60;
@@ -61,9 +62,7 @@ export async function GET(request: Request) {
     if (!evento) {
       return NextResponse.json({ erro: "Evento não encontrado." }, { status: 404 });
     }
-    const ehStaff =
-      chamador?.papel === "admin" ||
-      (chamador?.papel === "organizacao" && (chamador?.eventosPermitidos ?? []).includes(eventoId));
+    const ehStaff = ehStaffDoEvento(chamador, eventoId);
     if (!ehStaff) {
       return NextResponse.json({ erro: "Sem permissão." }, { status: 403 });
     }

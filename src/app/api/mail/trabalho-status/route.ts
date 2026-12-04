@@ -3,6 +3,7 @@ import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { enviarEmail, modeloEmail, URL_SISTEMA } from "@/lib/mail";
 import { registrarAtividade } from "@/lib/atividadesAdmin";
 import { tituloExibicao } from "@/lib/tituloTrabalho";
+import { ehStaffDoEvento } from "@/lib/server/autorizacaoEvento";
 
 type Tipo =
   | "submetido"
@@ -263,10 +264,7 @@ export async function POST(request: Request) {
   } else {
     const chamadorSnap = await db.doc(`usuarios/${chamadorUid}`).get();
     const chamador = chamadorSnap.data();
-    autorizado =
-      chamador?.papel === "admin" ||
-      (chamador?.papel === "organizacao" &&
-        !!(chamador?.eventosPermitidos as string[] | undefined)?.includes(trabalho.eventoId));
+    autorizado = ehStaffDoEvento(chamador, trabalho.eventoId);
   }
   if (!autorizado) {
     return NextResponse.json({ erro: "Sem permissão." }, { status: 403 });

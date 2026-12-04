@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { periodosDoEvento } from "@/lib/periodosPresenca";
+import { ehStaffDoEvento } from "@/lib/server/autorizacaoEvento";
 
 /** Marca/desmarca presença manualmente, sem QR (2026-09-30) — pedido
  * explícito do usuário: às vezes a pessoa não consegue escanear (câmera com
@@ -57,10 +58,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const ehStaff =
-    chamador?.papel === "admin" ||
-    (chamador?.papel === "organizacao" &&
-      (chamador?.eventosPermitidos ?? []).includes(eventoId));
+  const ehStaff = ehStaffDoEvento(chamador, eventoId);
   if (!ehStaff) {
     return NextResponse.json({ erro: "Sem permissão." }, { status: 403 });
   }
