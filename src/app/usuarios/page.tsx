@@ -34,6 +34,7 @@ import {
   atualizarAtribuicoesUsuario,
   atualizarPapeisAvaliacaoUsuario,
   atualizarAcessoProfessor,
+  atualizarPapelAdminProfessor,
   type UsuarioRegistro,
 } from "@/lib/data/usuarios";
 import { adicionarOrganizador, removerOrganizador } from "@/lib/data/organizadores";
@@ -685,6 +686,22 @@ export default function UsuariosPage() {
     });
   }
 
+  // Flip professor <-> admin (2026-12-07, ver atualizarPapelAdminProfessor
+  // em src/lib/data/usuarios.ts) — só chamado quando editando.papel já é um
+  // desses dois (ver seção "Cargos" do modal abaixo).
+  function alternarPapelAdminProfessor() {
+    if (!editando || (editando.papel !== "admin" && editando.papel !== "professor")) return;
+    const uid = editando.uid;
+    const papelAntigo = editando.papel;
+    const novoPapel: "admin" | "professor" = papelAntigo === "admin" ? "professor" : "admin";
+    setEditando({ ...editando, papel: novoPapel });
+    atualizarUsuarioLocal(uid, { papel: novoPapel });
+    atualizarPapelAdminProfessor(uid, novoPapel).catch(() => {
+      setEditando((prev) => (prev && prev.uid === uid ? { ...prev, papel: papelAntigo } : prev));
+      atualizarUsuarioLocal(uid, { papel: papelAntigo });
+    });
+  }
+
   if (carregando || !perfil) return null;
 
   return (
@@ -1310,44 +1327,67 @@ export default function UsuariosPage() {
         open={!!editando}
         onClose={() => setEditando(null)}
         title={
-          editando && (editando.papel === "admin" || editando.papel === "organizacao")
+          editando && ["admin", "organizacao", "professor"].includes(editando.papel)
             ? `Cargos de ${editando.nome}`
             : `Eventos de ${editando?.nome ?? ""}`
         }
       >
-        {editando && (editando.papel === "admin" || editando.papel === "organizacao") ? (
+        {editando && ["admin", "organizacao", "professor"].includes(editando.papel) ? (
           <>
             <p className="-mt-2 mb-5 text-sm text-fatec-muted">
-              {editando.papel === "admin" ? "Admin" : "Organização"} já
-              enxerga/administra todos os eventos — isso aqui é só pra dar um
-              cargo EXTRA à conta, caso ela também avalie, oriente, modere ou
-              faça parte da organização de algum evento específico.
+              {editando.papel === "professor"
+                ? "Dê acesso de Admin a esta pessoa sem perder nada do que ela já é como professor — ou atribua um cargo extra num evento específico, abaixo."
+                : `${editando.papel === "admin" ? "Admin" : "Organização"} já enxerga/administra todos os eventos — isso aqui é só pra dar um cargo EXTRA à conta, caso ela também avalie, oriente, modere ou faça parte da organização de algum evento específico.`}
             </p>
 
             <div className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-fatec-line bg-white px-4 py-3">
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-fatec-navy-900">Professor</p>
-                <p className="text-xs text-fatec-muted">
-                  Dá acesso à aba /professor, com um alternador no topo pra
-                  trocar entre as duas visões — não tira o acesso de{" "}
-                  {editando.papel === "admin" ? "Admin" : "Organização"}.
-                </p>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={!!editando.acessoProfessor}
-                onClick={alternarAcessoProfessorAdmin}
-                className={`relative h-6 w-11 flex-none rounded-full transition-colors ${
-                  editando.acessoProfessor ? "bg-fatec-orange-500" : "bg-fatec-navy-100"
-                }`}
-              >
-                <span
-                  className={`absolute top-1 left-1 h-4 w-4 rounded-full bg-white transition-transform ${
-                    editando.acessoProfessor ? "translate-x-5" : "translate-x-0"
-                  }`}
-                />
-              </button>
+              {editando.papel === "professor" ? (
+                <>
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-fatec-navy-900">Admin</p>
+                    <p className="text-xs text-fatec-muted">
+                      Dá acesso total de Admin, com um alternador no topo pra
+                      voltar pra visão de Professor — o histórico de eventos/
+                      avaliação dela continua todo aqui, dos dois lados.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={false}
+                    onClick={alternarPapelAdminProfessor}
+                    className="relative h-6 w-11 flex-none rounded-full bg-fatec-navy-100 transition-colors"
+                  >
+                    <span className="absolute top-1 left-1 h-4 w-4 translate-x-0 rounded-full bg-white transition-transform" />
+                  </button>
+                </>
+              ) : (
+                <>
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-fatec-navy-900">Professor</p>
+                    <p className="text-xs text-fatec-muted">
+                      Dá acesso à aba /professor, com um alternador no topo pra
+                      trocar entre as duas visões — não tira o acesso de{" "}
+                      {editando.papel === "admin" ? "Admin" : "Organização"}.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={!!editando.acessoProfessor}
+                    onClick={alternarAcessoProfessorAdmin}
+                    className={`relative h-6 w-11 flex-none rounded-full transition-colors ${
+                      editando.acessoProfessor ? "bg-fatec-orange-500" : "bg-fatec-navy-100"
+                    }`}
+                  >
+                    <span
+                      className={`absolute top-1 left-1 h-4 w-4 rounded-full bg-white transition-transform ${
+                        editando.acessoProfessor ? "translate-x-5" : "translate-x-0"
+                      }`}
+                    />
+                  </button>
+                </>
+              )}
             </div>
 
             <span className="text-sm font-medium text-fatec-navy-900">Eventos e cargos</span>
@@ -1509,13 +1549,12 @@ export default function UsuariosPage() {
               <div className="mb-5 flex flex-col gap-1.5">
                 <span className="text-sm font-medium text-fatec-navy-900">Também atua como</span>
                 <div className="flex flex-col gap-2 rounded-xl border border-fatec-line bg-white px-4 py-3">
-                  {/* "Professor" (cargo neutro) vê TODOS os 3 combináveis, incluindo
-                      orientador — pra ele é literalmente a única porta de entrada
-                      pra virar orientador (2026-11-27: orientador segue escondido
-                      do cadastro/edição de quem já é avaliador/moderador, pedido
-                      de 2026-10-07, mas não fazia sentido esconder de quem ainda
-                      não é nada). */}
-                  {(editando.papel === "professor" ? PAPEIS_AVALIACAO : PAPEIS_AVALIACAO_VISIVEIS)
+                  {/* Orientador escondido aqui de propósito (2026-10-07) — só
+                      avaliador/moderador chegam nesse ramo agora (admin/
+                      organizacao/professor usam a seção "Cargos" acima, ver
+                      CARGOS_EVENTO_ADMIN, que já mostra os 4 sem esconder
+                      nada). */}
+                  {PAPEIS_AVALIACAO_VISIVEIS
                     .filter((p) => p !== editando.papel)
                     .map((p) => (
                     <label key={p} className="flex items-center gap-2.5 text-sm text-fatec-ink">

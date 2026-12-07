@@ -437,6 +437,24 @@ export function atualizarAcessoProfessor(uid: string, ativo: boolean) {
   return updateDoc(doc(db, "usuarios", uid), { acessoProfessor: ativo });
 }
 
+/** Flip real de papel entre professor e admin (2026-12-07, pedido explícito
+ * do usuário — "quero que quando eu clique em um professor o modal seja pra
+ * eu poder colocar ele como admin, ou se ele for admin colocar ele como
+ * professor"). Diferente de acessoProfessor (flag aditiva — admin/
+ * organizacao NUNCA perde o próprio acesso ao ganhar a aba /professor, só
+ * ganha mais uma): não dá pra fazer o caminho inverso (professor virar
+ * admin de verdade) com um flag parecido, porque TODA autorização de admin
+ * (souAdmin() no firestore.rules, e ~19 arquivos que conferem
+ * papel === "admin" direto nas rotas/telas) lê o campo `papel` puro — não
+ * existe um equivalente de souOrganizadorAtivo pra admin. Então aqui o
+ * papel PRIMÁRIO muda de verdade; papeisAvaliacao/atribuicoesEventos/
+ * acessoProfessor não mudam, então o histórico de professor continua
+ * intacto nos dois sentidos (e se a pessoa já tinha algum papeisAvaliacao/
+ * acessoProfessor, temCargoDuplo já liga sozinho assim que ela virar admin). */
+export function atualizarPapelAdminProfessor(uid: string, papel: "admin" | "professor") {
+  return updateDoc(doc(db, "usuarios", uid), { papel });
+}
+
 /** 2 gatilhos automáticos num só (2026-11-28, pedido explícito do
  * usuário — "quando colocou o suplente ele já faz parte do evento... ai
  * colocou ele numa banca automaticamente, um novo gatilho, ele vira
