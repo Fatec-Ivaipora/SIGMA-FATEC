@@ -43,6 +43,7 @@ import {
   notificarStatusTrabalho,
 } from "@/lib/notificarEmail";
 import { checarTrabalhoDuplicado } from "@/lib/checarDuplicado";
+import { tentarVincularOrientador } from "@/lib/vincularOrientador";
 import { tituloExibicao } from "@/lib/tituloTrabalho";
 
 // Ícone/cor/fundo por tipo de atividade do feed (2026-09-09) — mesma
@@ -222,8 +223,13 @@ export default function AlunoPainelPage() {
       participantesUids: dados.participantesUids,
     });
     if (duplicado) return duplicado;
+    // Vínculo automático do orientador por nome (2026-12-09) — ver
+    // comentário em src/lib/vincularOrientador.ts. Nunca bloqueia o envio:
+    // sem match, orientadorUid simplesmente fica de fora do payload.
+    const orientadorUid = await tentarVincularOrientador(user, dados.nomeOrientador);
     const ref = await addDoc(collection(db, "trabalhos"), {
       ...dados,
+      ...(orientadorUid ? { orientadorUid } : {}),
       eventoId: modalEventoId,
       alunoUid: user.uid,
       alunoNome: perfil.nome,

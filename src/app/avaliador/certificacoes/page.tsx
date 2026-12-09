@@ -5,7 +5,7 @@ import { Award, Clock, Download, Loader2 } from "lucide-react";
 import { Sidebar } from "@/components/Sidebar";
 import { navParaPerfil } from "@/lib/navAvaliacao";
 import { useRequireAuth } from "@/lib/useRequireAuth";
-import { baixarCertificado } from "@/lib/baixarCertificado";
+import { baixarCertificado, baixarCertificadoApresentacaoGrupo } from "@/lib/baixarCertificado";
 
 // "organizador" (2026-12-04, achado real do usuário — cadastrado na comissão
 // organizadora de um evento, "minha conta não tem o certificado de
@@ -23,6 +23,12 @@ type Grupo = {
   papel: Papel;
   algumLiberado: boolean;
   trabalhoId?: string;
+  // Só vem preenchido pro papel "orientador" (2026-12-09) — usado em
+  // baixar() pra escolher entre a declaração individual de orientador(a)
+  // (TCC) e o certificado de apresentação em grupo (MAC/simples), já que a
+  // MAC agora também pode vincular orientadorUid por nome (ver
+  // src/lib/vincularOrientador.ts) e passou a aparecer aqui também.
+  eventoTipo?: string;
 };
 
 export default function AvaliadorCertificacoesPage() {
@@ -79,6 +85,7 @@ export default function AvaliadorCertificacoesPage() {
               papel: Papel;
               liberado: boolean;
               trabalhoId?: string;
+              eventoTipo?: string;
             }[]
           ).map((d) => ({
             eventoId: d.eventoId,
@@ -86,6 +93,7 @@ export default function AvaliadorCertificacoesPage() {
             papel: d.papel,
             algumLiberado: d.liberado,
             trabalhoId: d.trabalhoId,
+            eventoTipo: d.eventoTipo,
           })),
         );
       } catch {
@@ -106,10 +114,16 @@ export default function AvaliadorCertificacoesPage() {
     setBaixandoChave(chave);
     // Orientador baixa por trabalhoId, não por eventoId — é a única exceção
     // (ver comentário no tipo Papel acima e em minhas-declaracoes/route.ts).
+    // TCC baixa a declaração individual de orientador(a); MAC/simples não
+    // tem esse documento separado — baixa o certificado de apresentação em
+    // grupo, que é o que existe pra orientador nesse tipo de evento
+    // (2026-12-09, ver src/lib/vincularOrientador.ts).
     const resultado =
       g.papel === "orientador"
         ? g.trabalhoId
-          ? await baixarCertificado(user, { papel: "orientador", trabalhoId: g.trabalhoId })
+          ? g.eventoTipo === "tcc"
+            ? await baixarCertificado(user, { papel: "orientador", trabalhoId: g.trabalhoId })
+            : await baixarCertificadoApresentacaoGrupo(user, g.trabalhoId)
           : ({ ok: false, erro: "Não foi possível identificar o trabalho." } as const)
         : await baixarCertificado(user, { papel: g.papel, eventoId: g.eventoId });
     if (!resultado.ok) setErroChave({ chave, msg: resultado.erro });

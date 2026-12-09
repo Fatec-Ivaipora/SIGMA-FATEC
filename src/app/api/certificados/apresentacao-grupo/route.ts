@@ -65,13 +65,25 @@ export async function GET(request: Request) {
     const chamadorSnap = await db.doc(`usuarios/${uid}`).get();
     const chamador = chamadorSnap.data();
     const ehStaff = ehStaffDoEvento(chamador, trabalho.eventoId);
-    if (!ehStaff) {
+    // Autoatendimento do orientador da MAC (2026-12-09, pedido explícito do
+    // usuário — "no perfil dos professores que foram orientadores na mac
+    // tem que aparecer o certificado de apresentação"): só quem tem
+    // orientadorUid vinculado (ver src/lib/vincularOrientador.ts) consegue
+    // baixar sem ser staff — igual souEsteOrientador em /api/certificados.
+    const souEsteOrientador = trabalho.orientadorUid === uid;
+    if (!ehStaff && !souEsteOrientador) {
       return NextResponse.json({ erro: "Sem permissão." }, { status: 403 });
     }
 
     if (trabalho.status !== "aceito") {
       return NextResponse.json(
         { erro: "Esse trabalho ainda não teve o resultado final aceito." },
+        { status: 400 },
+      );
+    }
+    if (!ehStaff && !trabalho.certificadoLiberado) {
+      return NextResponse.json(
+        { erro: "Esse certificado ainda não foi liberado pela organização." },
         { status: 400 },
       );
     }

@@ -21,6 +21,7 @@ import { useMinhaInscricao, useMinhasInscricoes, diasConfirmadosCount } from "@/
 import { useMonitoriasSimplesDoAluno } from "@/lib/data/monitores";
 import { notificarConviteColega, notificarStatusTrabalho } from "@/lib/notificarEmail";
 import { checarTrabalhoDuplicado } from "@/lib/checarDuplicado";
+import { tentarVincularOrientador } from "@/lib/vincularOrientador";
 import type { User } from "firebase/auth";
 
 function CardEvento({
@@ -369,8 +370,13 @@ export default function AlunoEventosPage() {
       participantesUids: dados.participantesUids,
     });
     if (duplicado) return duplicado;
+    // Vínculo automático do orientador por nome (2026-12-09) — ver
+    // comentário em src/lib/vincularOrientador.ts. Nunca bloqueia o envio:
+    // sem match, orientadorUid simplesmente fica de fora do payload.
+    const orientadorUid = await tentarVincularOrientador(user, dados.nomeOrientador);
     const ref = await addDoc(collection(db, "trabalhos"), {
       ...dados,
+      ...(orientadorUid ? { orientadorUid } : {}),
       eventoId: modalEventoId,
       alunoUid: user.uid,
       alunoNome: perfil.nome,

@@ -44,12 +44,15 @@ export async function GET(request: Request) {
       // certificados" de Trabalhos (ver organizadoresPendentesDeLiberacao em
       // trabalhos/page.tsx), não depende de nenhum trabalho/presença.
       db.collection("organizadoresEvento").where("uid", "==", uid).get(),
-      // Orientador de TCC (2026-12-04, achado real do usuário — "também tem
-      // que dar de orientador aqui na tela"): só o orientador PRINCIPAL tem
-      // conta vinculada de verdade (orientadorUid, escolhido no
-      // OrientadorPicker — ver comentário em src/lib/data/trabalhos.ts);
-      // coorientador continua sendo texto livre (nomesCoorientadores), sem
-      // uid, então nunca aparece aqui — só admin/organização emite esse.
+      // Orientador — TCC tem conta vinculada de verdade desde sempre
+      // (orientadorUid, escolhido no OrientadorPicker — ver comentário em
+      // src/lib/data/trabalhos.ts); desde 2026-12-09 a MAC também pode
+      // vincular (vínculo automático por nome, sem travar quem não tem
+      // conta ainda — ver src/lib/vincularOrientador.ts), pedido explícito
+      // do usuário ("no perfil dos professores que foram orientadores na
+      // mac tem que aparecer o certificado de apresentação"). Coorientador
+      // continua sendo texto livre (nomesCoorientadores), sem uid, então
+      // nunca aparece aqui — só admin/organização emite esse.
       db.collection("trabalhos").where("orientadorUid", "==", uid).where("status", "==", "aceito").get(),
     ]);
 
@@ -58,11 +61,18 @@ export async function GET(request: Request) {
       papel: "avaliador" | "moderador" | "organizador" | "orientador";
       liberado: boolean;
       // Só usado pelo papel "orientador" — a declaração ali é emitida por
-      // trabalho (GET /api/certificados?papel=orientador&trabalhoId=...),
-      // não por evento, mas o CONTEÚDO não muda entre os TCCs que a mesma
-      // pessoa orientou no mesmo evento (só evento+nome) — qualquer um serve
-      // de representante; prioriza um que já esteja liberado.
+      // trabalho (GET /api/certificados?papel=orientador&trabalhoId=... pra
+      // TCC, ou GET /api/certificados/apresentacao-grupo?trabalhoId=... pra
+      // MAC — ver eventoTipo abaixo), não por evento, mas o CONTEÚDO não
+      // muda entre os trabalhos que a mesma pessoa orientou no mesmo evento
+      // (só evento+nome) — qualquer um serve de representante; prioriza um
+      // que já esteja liberado.
       trabalhoId?: string;
+      // Só preenchido pro papel "orientador" (2026-12-09) — o front usa isso
+      // pra escolher qual das 2 rotas acima chamar: "tcc" baixa a declaração
+      // individual de orientador(a); qualquer outro tipo (MAC/simples) baixa
+      // o certificado de apresentação em grupo, que é o que existe pra eles.
+      eventoTipo?: string;
     };
     const grupos = new Map<string, Grupo>();
     const registrar = (
@@ -87,9 +97,14 @@ export async function GET(request: Request) {
     const eventoIds = [...new Set([...grupos.values()].map((g) => g.eventoId))];
     const eventos = eventoIds.length ? await db.getAll(...eventoIds.map((id) => db.doc(`eventos/${id}`))) : [];
     const nomeEvento = new Map(eventos.map((e) => [e.id, (e.data()?.nome as string | undefined) ?? e.id]));
+    const tipoEvento = new Map(eventos.map((e) => [e.id, e.data()?.tipo as string | undefined]));
 
     return NextResponse.json({
-      declaracoes: [...grupos.values()].map((g) => ({ ...g, eventoNome: nomeEvento.get(g.eventoId) ?? g.eventoId })),
+      declaracoes: [...grupos.values()].map((g) => ({
+        ...g,
+        eventoNome: nomeEvento.get(g.eventoId) ?? g.eventoId,
+        ...(g.papel === "orientador" ? { eventoTipo: tipoEvento.get(g.eventoId) } : {}),
+      })),
     });
   } catch (e) {
     console.error("Erro ao listar declarações:", e);
