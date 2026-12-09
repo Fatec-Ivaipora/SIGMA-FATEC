@@ -413,6 +413,29 @@ export async function baixarCertificadoBancaTCC(
   return { ok: true };
 }
 
+/** Vários certificados de banca de TCC num PDF só (2026-12-09, pedido
+ * explícito do usuário — "os da banca de tcc poderia ter ficado junto em um
+ * único pdf em vez de vários"). Ver /api/certificados/banca-tcc/lote. */
+export async function baixarCertificadosBancaTCCLote(
+  user: User,
+  trabalhoIds: string[],
+): Promise<{ ok: true } | { ok: false; erro: string }> {
+  const idToken = await user.getIdToken();
+  const res = await fetch(
+    `/api/certificados/banca-tcc/lote?trabalhoIds=${encodeURIComponent(trabalhoIds.join(","))}`,
+    { headers: { Authorization: `Bearer ${idToken}` } },
+  );
+  if (!res.ok) {
+    const corpo = await res.json().catch(() => null);
+    return { ok: false, erro: corpo?.erro ?? "Não foi possível gerar os certificados." };
+  }
+  const blob = await res.blob();
+  const nomeArquivo =
+    res.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1] ?? "certificados-banca-tcc.pdf";
+  dispararDownload(blob, nomeArquivo);
+  return { ok: true };
+}
+
 /** Etiquetas das pastas (folha Carta, 20 por folha) — ver /api/trabalhos/etiquetas. */
 export async function baixarEtiquetasPastas(
   user: User,

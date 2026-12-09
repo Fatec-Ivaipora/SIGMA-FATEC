@@ -10,6 +10,7 @@ import {
   baixarCertificadoApresentacaoGrupo,
   baixarCertificadosApresentacaoGrupoLote,
   baixarCertificadoBancaTCC,
+  baixarCertificadosBancaTCCLote,
 } from "@/lib/baixarCertificado";
 
 // "organizador" (2026-12-04, achado real do usuário — cadastrado na comissão
@@ -23,8 +24,11 @@ import {
 // "banca_tcc" (2026-12-09, pedido explícito do usuário — "não era pra o
 // certificado aparecer ali [na tela de bancas], era pra aparecer no menu
 // certificados"): certificado de banca de TCC (3 membros juntos num
-// documento só), 1 linha por TRABALHO, não por evento — antes só dava pra
-// baixar em /avaliador/banca.
+// documento só), 1 linha por EVENTO — antes só dava pra baixar em
+// /avaliador/banca. Com mais de 1 trabalho nesse papel+evento, baixa todos
+// juntos num PDF só (2026-12-09, outro pedido explícito do usuário — "os da
+// banca de tcc poderia ter ficado junto em um único pdf em vez de vários"),
+// mesmo espírito do orientador de MAC logo abaixo.
 type Papel = "avaliador" | "moderador" | "organizador" | "orientador" | "banca_tcc";
 
 type Grupo = {
@@ -39,15 +43,17 @@ type Grupo = {
   // MAC agora também pode vincular orientadorUid por nome (ver
   // src/lib/vincularOrientador.ts) e passou a aparecer aqui também.
   eventoTipo?: string;
-  // Só vem preenchido pro orientador de MAC (2026-12-09, achado real do
-  // usuário — "da Mariana só apareceu 1, ela tinha uns 28 trabalhos"):
-  // TODOS os trabalhos que a pessoa orientou nesse evento — cada um gera o
-  // próprio certificado (nomes/título diferentes), então com mais de 1 o
-  // download junta tudo num PDF só (ver baixar() abaixo).
+  // Pro orientador de MAC (2026-12-09, achado real do usuário — "da Mariana
+  // só apareceu 1, ela tinha uns 28 trabalhos") e pra banca de TCC
+  // (2026-12-09, "os da banca de tcc poderia ter ficado junto em um único
+  // pdf"): TODOS os trabalhos desse papel+evento — cada um gera sua própria
+  // página, então com mais de 1 o download junta tudo num PDF só (ver
+  // baixar() abaixo).
   trabalhoIds?: string[];
-  // Só vem preenchido pro papel "banca_tcc" (2026-12-09) — nome(s) do(s)
-  // aluno(s) daquele trabalho, pra diferenciar as várias linhas do mesmo
-  // evento (eventoNome sozinho não diferenciaria).
+  // Só vem preenchido pro papel "banca_tcc" com EXATAMENTE 1 trabalho
+  // (2026-12-09) — nome(s) do(s) aluno(s) dele, pra diferenciar das outras
+  // linhas do mesmo evento. Com mais de 1 trabalho não dá pra resumir num
+  // nome só, cai pro nome do evento (ver render abaixo).
   rotulo?: string;
 };
 
@@ -135,7 +141,7 @@ export default function AvaliadorCertificacoesPage() {
 
   async function baixar(g: Grupo) {
     if (!user) return;
-    const chave = g.papel === "banca_tcc" ? `banca_tcc_${g.trabalhoId}` : `${g.eventoId}_${g.papel}`;
+    const chave = `${g.eventoId}_${g.papel}`;
     setErroChave(null);
     setBaixandoChave(chave);
     // Orientador baixa por trabalho(s), não por eventoId — é a única exceção
@@ -145,13 +151,16 @@ export default function AvaliadorCertificacoesPage() {
     // apresentação: 1 só se só orientou 1 trabalho nesse evento, ou todos
     // juntos num PDF só se orientou mais de 1 (2026-12-09, achado real do
     // usuário — "a Mariana foi orientadora de 28, baixa um só pdf"). Banca de
-    // TCC (2026-12-09) também baixa por trabalho — mesmo certificado que
-    // antes só dava pra baixar em /avaliador/banca.
+    // TCC (2026-12-09) segue o mesmo espírito: 1 só se só tiver 1 trabalho
+    // nesse evento, todos juntos num PDF só se tiver mais de 1 ("os da banca
+    // de tcc poderia ter ficado junto em um único pdf").
     const resultado =
       g.papel === "banca_tcc"
-        ? g.trabalhoId
-          ? await baixarCertificadoBancaTCC(user, g.trabalhoId)
-          : ({ ok: false, erro: "Não foi possível identificar o trabalho." } as const)
+        ? !g.trabalhoIds?.length
+          ? ({ ok: false, erro: "Não foi possível identificar o(s) trabalho(s)." } as const)
+          : g.trabalhoIds.length === 1
+            ? await baixarCertificadoBancaTCC(user, g.trabalhoIds[0])
+            : await baixarCertificadosBancaTCCLote(user, g.trabalhoIds)
         : g.papel === "orientador"
           ? g.eventoTipo === "tcc"
             ? g.trabalhoId
@@ -218,7 +227,7 @@ export default function AvaliadorCertificacoesPage() {
           ) : (
             <div className="flex flex-col gap-3">
               {grupos.map((g) => {
-                const chave = g.papel === "banca_tcc" ? `banca_tcc_${g.trabalhoId}` : `${g.eventoId}_${g.papel}`;
+                const chave = `${g.eventoId}_${g.papel}`;
                 return (
                   <div
                     key={chave}
@@ -230,11 +239,11 @@ export default function AvaliadorCertificacoesPage() {
                       </span>
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-medium text-fatec-navy-900">
-                          {/* Banca de TCC é 1 linha por trabalho (2026-12-09)
-                              — mostra o(s) aluno(s) em destaque, não o
-                              evento, senão 2 trabalhos do mesmo evento
-                              ficariam com o mesmo título visível. */}
-                          {g.papel === "banca_tcc" ? g.rotulo : g.eventoNome}
+                          {/* Banca de TCC com 1 trabalho só mostra o(s)
+                              aluno(s) em destaque (2026-12-09); com mais de 1
+                              não dá pra resumir num nome só, cai pro nome do
+                              evento, igual todo mundo. */}
+                          {g.papel === "banca_tcc" && g.rotulo ? g.rotulo : g.eventoNome}
                         </p>
                         <p className="text-sm text-fatec-muted">
                           {g.papel === "avaliador"
@@ -244,11 +253,13 @@ export default function AvaliadorCertificacoesPage() {
                               : g.papel === "orientador"
                                 ? "Orientação"
                                 : g.papel === "banca_tcc"
-                                  ? `Certificado de banca de TCC · ${g.eventoNome}`
+                                  ? g.rotulo
+                                    ? "Certificado de banca de TCC"
+                                    : `Certificado de banca de TCC · ${g.eventoNome}`
                                   : "Organização"}
-                          {/* Quantos trabalhos (2026-12-09) — só pro
-                              orientador de MAC com mais de 1: avisa que o
-                              download vai juntar tudo num PDF só. */}
+                          {/* Quantos trabalhos (2026-12-09) — pro orientador
+                              de MAC ou banca de TCC com mais de 1: avisa que
+                              o download vai juntar tudo num PDF só. */}
                           {g.trabalhoIds && g.trabalhoIds.length > 1
                             ? ` · ${g.trabalhoIds.length} trabalhos`
                             : ""}

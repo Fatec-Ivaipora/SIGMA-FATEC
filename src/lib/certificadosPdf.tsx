@@ -1090,6 +1090,21 @@ export function CertificadoBancaTCCPDF(dados: DadosCertificadoBancaTCC) {
   );
 }
 
+/** Vários certificados de banca de TCC num PDF só (2026-12-09, pedido
+ * explícito do usuário — "os da banca de tcc poderia ter ficado junto em um
+ * único pdf em vez de vários"), mesmo espírito de
+ * CertificadosGrupoApresentacaoLotePDF/DeclaracoesEmLotePDF: 1 Document com
+ * várias páginas, sem pdf-lib. */
+export function CertificadosBancaTCCLotePDF({ certificados }: { certificados: DadosCertificadoBancaTCC[] }) {
+  return (
+    <Document>
+      {certificados.map((c, i) => (
+        <PaginaCertificadoBancaTCC key={i} {...c} />
+      ))}
+    </Document>
+  );
+}
+
 const estiloAta = StyleSheet.create({
   page: {
     fontFamily: "Helvetica",

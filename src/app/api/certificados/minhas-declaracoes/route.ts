@@ -169,11 +169,15 @@ export async function GET(request: Request) {
       }
     }
 
-    // Certificado de banca de TCC — 1 linha por trabalho (ver comentário no
-    // topo do arquivo), pra orientador(a) e os 2 avaliadores. Só entra
-    // trabalho com banca completa (mesma exigência de GET
-    // /api/certificados/banca-tcc — sem isso não tem o que imprimir nos "3
-    // membros"). "Liberado" aqui segue o mesmo sinal que a tela de admin usa
+    // Certificado de banca de TCC — 1 linha por EVENTO (não por trabalho,
+    // 2026-12-09, pedido explícito do usuário — "os da banca de tcc poderia
+    // ter ficado junto em um único pdf em vez de vários"), igual ao
+    // orientador de MAC acima: guarda todos os trabalhoIds, o front baixa 1
+    // só se só tiver 1, ou todos juntos num PDF via
+    // /api/certificados/banca-tcc/lote se tiver mais de 1. Só entra trabalho
+    // com banca completa (mesma exigência de GET /api/certificados/
+    // banca-tcc — sem isso não tem o que imprimir nos "3 membros").
+    // "Liberado" aqui segue o mesmo sinal que a tela de admin usa
     // (/declaracoes): algum aluno dessa banca já com certificadoLiberado —
     // mesmo a rota de download permitindo baixar antes disso pra quem não é
     // aluno, só mostra como pronto depois que a organização confirmou.
@@ -186,20 +190,32 @@ export async function GET(request: Request) {
     for (const d of comoAvaliadorBancaTCC.docs) {
       trabalhosBancaTCC.set(d.id, { id: d.id, ...d.data() });
     }
+    const gruposBancaTCC = new Map<string, Grupo>();
     for (const t of trabalhosBancaTCC.values()) {
       const bancaAvaliadores = (t.bancaAvaliadores as { uid: string; nome: string }[] | undefined) ?? [];
       if (bancaAvaliadores.length < 2 || !t.nomeOrientador) continue;
       const avaliacoes = (t.avaliacoesBanca as { certificadoLiberado?: boolean }[] | undefined) ?? [];
+      const liberado = avaliacoes.some((a) => a.certificadoLiberado === true);
       const autores = [t.alunoNome, ...((t.participantesNomes as string[] | undefined) ?? [])].filter(Boolean);
-      grupos.set(`banca_tcc_${t.id}`, {
-        eventoId: t.eventoId as string,
-        eventoNome: nomeDoEvento(t.eventoId as string),
-        papel: "banca_tcc",
-        liberado: avaliacoes.some((a) => a.certificadoLiberado === true),
-        trabalhoId: t.id,
-        rotulo: autores.join(", "),
-      });
+      const eventoId = t.eventoId as string;
+      const chave = `banca_tcc_${eventoId}`;
+      const atual =
+        gruposBancaTCC.get(chave) ??
+        {
+          eventoId,
+          eventoNome: nomeDoEvento(eventoId),
+          papel: "banca_tcc" as const,
+          liberado: false,
+          trabalhoIds: [],
+        };
+      atual.trabalhoIds!.push(t.id as string);
+      atual.liberado = atual.liberado || liberado;
+      // Rótulo só faz sentido com 1 trabalho só (nome do(s) aluno(s) dele) —
+      // com mais de 1, o front mostra o nome do evento (ver certificacoes/page.tsx).
+      atual.rotulo = atual.trabalhoIds!.length === 1 ? autores.join(", ") : undefined;
+      gruposBancaTCC.set(chave, atual);
     }
+    for (const [chave, grupo] of gruposBancaTCC) grupos.set(chave, grupo);
 
     return NextResponse.json({ declaracoes: [...grupos.values()] });
   } catch (e) {
