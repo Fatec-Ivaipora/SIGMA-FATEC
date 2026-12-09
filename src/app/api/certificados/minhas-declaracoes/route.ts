@@ -25,7 +25,20 @@ import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
  * trabalhoIds abaixo e /api/certificados/apresentacao-grupo/lote) — cada
  * certificado imprime o título/nomes daquele trabalho específico, diferente
  * da declaração de orientador(a) do TCC (texto genérico, qualquer trabalho
- * serve de representante). */
+ * serve de representante).
+ *
+ * Certificado de banca de TCC (2026-12-09, pedido explícito do usuário —
+ * "não era pra o certificado aparecer ali [na tela de bancas], era pra
+ * aparecer no menu certificados") — 1 entrada por TRABALHO (não por evento,
+ * diferente dos outros papéis acima), pra quem é orientador(a) OU um dos 2
+ * avaliadores daquela banca específica. Corrigindo um erro nosso: a query de
+ * orientador de TCC (comoOrientadorTudo abaixo) tinha `.where("status",
+ * "==", "aceito")`, só que um trabalho de TCC NUNCA chega em "aceito" (fica
+ * em "tcc_banca_agendada" pra sempre — a aprovação é por ALUNO, em
+ * avaliacoesBanca[].statusFinal, não no status do trabalho) — então a
+ * declaração de orientador(a) de TCC nunca aparecia pra ninguém. Esse filtro
+ * só faz sentido pra MAC (onde "aceito" existe de verdade), então virou uma
+ * checagem em memória, só pro ramo que não é TCC. */
 export async function GET(request: Request) {
   const authHeader = request.headers.get("authorization");
   const idToken = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null;
@@ -41,26 +54,32 @@ export async function GET(request: Request) {
 
   try {
     const db = getAdminDb();
-    const [comoAvaliador, comoModerador, comoOrganizador, comoOrientadorTCC] = await Promise.all([
-      db.collection("trabalhos").where("avaliadorUid", "==", uid).where("status", "==", "aceito").get(),
-      db.collection("trabalhos").where("moderadorUid", "==", uid).where("status", "==", "aceito").get(),
-      // Organizador (2026-12-04, achado real do usuário — cadastrado como
-      // organizador da comissão de um evento, mas sem essa tela mostrar
-      // nenhuma declaração pra baixar) — liberado junto do botão "Liberar
-      // certificados" de Trabalhos (ver organizadoresPendentesDeLiberacao em
-      // trabalhos/page.tsx), não depende de nenhum trabalho/presença.
-      db.collection("organizadoresEvento").where("uid", "==", uid).get(),
-      // Orientador — TCC tem conta vinculada de verdade desde sempre
-      // (orientadorUid, escolhido no OrientadorPicker — ver comentário em
-      // src/lib/data/trabalhos.ts); desde 2026-12-09 a MAC também pode
-      // vincular (vínculo automático por nome, sem travar quem não tem
-      // conta ainda — ver src/lib/vincularOrientador.ts), pedido explícito
-      // do usuário ("no perfil dos professores que foram orientadores na
-      // mac tem que aparecer o certificado de apresentação"). Coorientador
-      // continua sendo texto livre (nomesCoorientadores), sem uid, então
-      // nunca aparece aqui — só admin/organização emite esse.
-      db.collection("trabalhos").where("orientadorUid", "==", uid).where("status", "==", "aceito").get(),
-    ]);
+    const [comoAvaliador, comoModerador, comoOrganizador, comoOrientadorTudo, comoAvaliadorBancaTCC] =
+      await Promise.all([
+        db.collection("trabalhos").where("avaliadorUid", "==", uid).where("status", "==", "aceito").get(),
+        db.collection("trabalhos").where("moderadorUid", "==", uid).where("status", "==", "aceito").get(),
+        // Organizador (2026-12-04, achado real do usuário — cadastrado como
+        // organizador da comissão de um evento, mas sem essa tela mostrar
+        // nenhuma declaração pra baixar) — liberado junto do botão "Liberar
+        // certificados" de Trabalhos (ver organizadoresPendentesDeLiberacao em
+        // trabalhos/page.tsx), não depende de nenhum trabalho/presença.
+        db.collection("organizadoresEvento").where("uid", "==", uid).get(),
+        // Orientador — TCC tem conta vinculada de verdade desde sempre
+        // (orientadorUid, escolhido no OrientadorPicker — ver comentário em
+        // src/lib/data/trabalhos.ts); desde 2026-12-09 a MAC também pode
+        // vincular (vínculo automático por nome, sem travar quem não tem
+        // conta ainda — ver src/lib/vincularOrientador.ts), pedido explícito
+        // do usuário ("no perfil dos professores que foram orientadores na
+        // mac tem que aparecer o certificado de apresentação"). Coorientador
+        // continua sendo texto livre (nomesCoorientadores), sem uid, então
+        // nunca aparece aqui — só admin/organização emite esse. SEM filtro de
+        // status aqui (ver comentário acima) — filtra em memória, por tipo de
+        // evento, logo abaixo.
+        db.collection("trabalhos").where("orientadorUid", "==", uid).get(),
+        // Avaliador de banca de TCC (2026-12-09) — certificado de banca é por
+        // TRABALHO, não por evento (ver bloco dedicado mais abaixo).
+        db.collection("trabalhos").where("bancaAvaliadoresUids", "array-contains", uid).get(),
+      ]);
 
     // Tipo do evento decide como agrupar orientador (ver abaixo) — busca
     // ANTES de montar os grupos, não depois (2026-12-09, achado real do
@@ -70,7 +89,8 @@ export async function GET(request: Request) {
     for (const d of comoAvaliador.docs) eventoIdsBrutos.add(d.data().eventoId as string);
     for (const d of comoModerador.docs) eventoIdsBrutos.add(d.data().eventoId as string);
     for (const d of comoOrganizador.docs) eventoIdsBrutos.add(d.data().eventoId as string);
-    for (const d of comoOrientadorTCC.docs) eventoIdsBrutos.add(d.data().eventoId as string);
+    for (const d of comoOrientadorTudo.docs) eventoIdsBrutos.add(d.data().eventoId as string);
+    for (const d of comoAvaliadorBancaTCC.docs) eventoIdsBrutos.add(d.data().eventoId as string);
     const eventoIds = [...eventoIdsBrutos];
     const eventos = eventoIds.length ? await db.getAll(...eventoIds.map((id) => db.doc(`eventos/${id}`))) : [];
     const eventoPorId = new Map(eventos.map((e) => [e.id, e.data()]));
@@ -79,7 +99,7 @@ export async function GET(request: Request) {
     type Grupo = {
       eventoId: string;
       eventoNome: string;
-      papel: "avaliador" | "moderador" | "organizador" | "orientador";
+      papel: "avaliador" | "moderador" | "organizador" | "orientador" | "banca_tcc";
       liberado: boolean;
       trabalhoId?: string;
       // Só preenchido pro papel "orientador" (2026-12-09) — o front usa isso
@@ -96,6 +116,11 @@ export async function GET(request: Request) {
       // imprime o título/nomes de cada trabalho, então o front precisa de
       // todos pra baixar juntos em /lote quando tiver mais de 1.
       trabalhoIds?: string[];
+      // Só preenchido pro papel "banca_tcc" (2026-12-09) — rótulo da linha
+      // (título do trabalho), já que esse papel é 1 linha por trabalho, não
+      // por evento (eventoNome sozinho não diferenciaria 2 trabalhos do
+      // mesmo evento).
+      rotulo?: string;
     };
     const grupos = new Map<string, Grupo>();
     const registrarPorEvento = (
@@ -112,10 +137,11 @@ export async function GET(request: Request) {
     for (const d of comoModerador.docs) registrarPorEvento(d.data().eventoId as string, "moderador", d.data().certificadoLiberado === true);
     for (const d of comoOrganizador.docs) registrarPorEvento(d.data().eventoId as string, "organizador", d.data().certificadoLiberado === true);
 
-    for (const d of comoOrientadorTCC.docs) {
+    for (const d of comoOrientadorTudo.docs) {
       const t = d.data();
       const eventoId = t.eventoId as string;
       const eventoTipo = eventoPorId.get(eventoId)?.tipo as string | undefined;
+      if (eventoTipo !== "tcc" && t.status !== "aceito") continue; // MAC: só aceito, igual sempre foi.
       const liberado = t.certificadoLiberado === true;
       if (eventoTipo === "tcc") {
         // TCC: 1 declaração por evento — mesmo texto genérico pra qualquer
@@ -141,6 +167,38 @@ export async function GET(request: Request) {
         atual.liberado = atual.liberado || liberado;
         grupos.set(chave, atual);
       }
+    }
+
+    // Certificado de banca de TCC — 1 linha por trabalho (ver comentário no
+    // topo do arquivo), pra orientador(a) e os 2 avaliadores. Só entra
+    // trabalho com banca completa (mesma exigência de GET
+    // /api/certificados/banca-tcc — sem isso não tem o que imprimir nos "3
+    // membros"). "Liberado" aqui segue o mesmo sinal que a tela de admin usa
+    // (/declaracoes): algum aluno dessa banca já com certificadoLiberado —
+    // mesmo a rota de download permitindo baixar antes disso pra quem não é
+    // aluno, só mostra como pronto depois que a organização confirmou.
+    const trabalhosBancaTCC = new Map<string, FirebaseFirestore.DocumentData & { id: string }>();
+    for (const d of comoOrientadorTudo.docs) {
+      const t = d.data();
+      const eventoTipo = eventoPorId.get(t.eventoId as string)?.tipo as string | undefined;
+      if (eventoTipo === "tcc") trabalhosBancaTCC.set(d.id, { id: d.id, ...t });
+    }
+    for (const d of comoAvaliadorBancaTCC.docs) {
+      trabalhosBancaTCC.set(d.id, { id: d.id, ...d.data() });
+    }
+    for (const t of trabalhosBancaTCC.values()) {
+      const bancaAvaliadores = (t.bancaAvaliadores as { uid: string; nome: string }[] | undefined) ?? [];
+      if (bancaAvaliadores.length < 2 || !t.nomeOrientador) continue;
+      const avaliacoes = (t.avaliacoesBanca as { certificadoLiberado?: boolean }[] | undefined) ?? [];
+      const autores = [t.alunoNome, ...((t.participantesNomes as string[] | undefined) ?? [])].filter(Boolean);
+      grupos.set(`banca_tcc_${t.id}`, {
+        eventoId: t.eventoId as string,
+        eventoNome: nomeDoEvento(t.eventoId as string),
+        papel: "banca_tcc",
+        liberado: avaliacoes.some((a) => a.certificadoLiberado === true),
+        trabalhoId: t.id,
+        rotulo: autores.join(", "),
+      });
     }
 
     return NextResponse.json({ declaracoes: [...grupos.values()] });

@@ -9,6 +9,7 @@ import {
   baixarCertificado,
   baixarCertificadoApresentacaoGrupo,
   baixarCertificadosApresentacaoGrupoLote,
+  baixarCertificadoBancaTCC,
 } from "@/lib/baixarCertificado";
 
 // "organizador" (2026-12-04, achado real do usuário — cadastrado na comissão
@@ -19,7 +20,12 @@ import {
 // orientador aqui na tela"): só o orientador PRINCIPAL de TCC tem conta
 // vinculada (orientadorUid) — ver mesma rota. Único papel que baixa por
 // trabalhoId em vez de eventoId (ver baixar() abaixo).
-type Papel = "avaliador" | "moderador" | "organizador" | "orientador";
+// "banca_tcc" (2026-12-09, pedido explícito do usuário — "não era pra o
+// certificado aparecer ali [na tela de bancas], era pra aparecer no menu
+// certificados"): certificado de banca de TCC (3 membros juntos num
+// documento só), 1 linha por TRABALHO, não por evento — antes só dava pra
+// baixar em /avaliador/banca.
+type Papel = "avaliador" | "moderador" | "organizador" | "orientador" | "banca_tcc";
 
 type Grupo = {
   eventoId: string;
@@ -39,6 +45,10 @@ type Grupo = {
   // próprio certificado (nomes/título diferentes), então com mais de 1 o
   // download junta tudo num PDF só (ver baixar() abaixo).
   trabalhoIds?: string[];
+  // Só vem preenchido pro papel "banca_tcc" (2026-12-09) — nome(s) do(s)
+  // aluno(s) daquele trabalho, pra diferenciar as várias linhas do mesmo
+  // evento (eventoNome sozinho não diferenciaria).
+  rotulo?: string;
 };
 
 export default function AvaliadorCertificacoesPage() {
@@ -46,9 +56,11 @@ export default function AvaliadorCertificacoesPage() {
   // em navAvaliacao.ts) — alcança a tela igual avaliador/moderador. Desde
   // 2026-12-04 ("também tem que dar de orientador aqui na tela") também
   // aparece aqui a declaração individual de orientador (ver
-  // minhas-declaracoes/route.ts, que busca por orientadorUid) — diferente do
-  // certificado de BANCA de TCC (3 membros juntos num documento só), que
-  // continua em "Minhas bancas" (/avaliador/banca), não aqui.
+  // minhas-declaracoes/route.ts, que busca por orientadorUid). O certificado
+  // de BANCA de TCC (3 membros juntos num documento só) morava em "Minhas
+  // bancas" (/avaliador/banca) até 2026-12-09 — mudou pra cá a pedido
+  // explícito do usuário ("não era pra o certificado aparecer ali, era pra
+  // aparecer no menu certificados"), papel "banca_tcc" abaixo.
   //
   // "professor" (2026-11-27, pedido explícito do usuário — "precisa corrigir
   // para os perfis que foram moderadores e avaliadores conseguirem baixar").
@@ -97,6 +109,7 @@ export default function AvaliadorCertificacoesPage() {
               trabalhoId?: string;
               eventoTipo?: string;
               trabalhoIds?: string[];
+              rotulo?: string;
             }[]
           ).map((d) => ({
             eventoId: d.eventoId,
@@ -106,6 +119,7 @@ export default function AvaliadorCertificacoesPage() {
             trabalhoId: d.trabalhoId,
             eventoTipo: d.eventoTipo,
             trabalhoIds: d.trabalhoIds,
+            rotulo: d.rotulo,
           })),
         );
       } catch {
@@ -121,7 +135,7 @@ export default function AvaliadorCertificacoesPage() {
 
   async function baixar(g: Grupo) {
     if (!user) return;
-    const chave = `${g.eventoId}_${g.papel}`;
+    const chave = g.papel === "banca_tcc" ? `banca_tcc_${g.trabalhoId}` : `${g.eventoId}_${g.papel}`;
     setErroChave(null);
     setBaixandoChave(chave);
     // Orientador baixa por trabalho(s), não por eventoId — é a única exceção
@@ -130,19 +144,25 @@ export default function AvaliadorCertificacoesPage() {
     // trabalho representa todos). MAC/simples baixa o certificado de
     // apresentação: 1 só se só orientou 1 trabalho nesse evento, ou todos
     // juntos num PDF só se orientou mais de 1 (2026-12-09, achado real do
-    // usuário — "a Mariana foi orientadora de 28, baixa um só pdf").
+    // usuário — "a Mariana foi orientadora de 28, baixa um só pdf"). Banca de
+    // TCC (2026-12-09) também baixa por trabalho — mesmo certificado que
+    // antes só dava pra baixar em /avaliador/banca.
     const resultado =
-      g.papel === "orientador"
-        ? g.eventoTipo === "tcc"
-          ? g.trabalhoId
-            ? await baixarCertificado(user, { papel: "orientador", trabalhoId: g.trabalhoId })
-            : ({ ok: false, erro: "Não foi possível identificar o trabalho." } as const)
-          : !g.trabalhoIds?.length
-            ? ({ ok: false, erro: "Não foi possível identificar o(s) trabalho(s)." } as const)
-            : g.trabalhoIds.length === 1
-              ? await baixarCertificadoApresentacaoGrupo(user, g.trabalhoIds[0])
-              : await baixarCertificadosApresentacaoGrupoLote(user, g.trabalhoIds)
-        : await baixarCertificado(user, { papel: g.papel, eventoId: g.eventoId });
+      g.papel === "banca_tcc"
+        ? g.trabalhoId
+          ? await baixarCertificadoBancaTCC(user, g.trabalhoId)
+          : ({ ok: false, erro: "Não foi possível identificar o trabalho." } as const)
+        : g.papel === "orientador"
+          ? g.eventoTipo === "tcc"
+            ? g.trabalhoId
+              ? await baixarCertificado(user, { papel: "orientador", trabalhoId: g.trabalhoId })
+              : ({ ok: false, erro: "Não foi possível identificar o trabalho." } as const)
+            : !g.trabalhoIds?.length
+              ? ({ ok: false, erro: "Não foi possível identificar o(s) trabalho(s)." } as const)
+              : g.trabalhoIds.length === 1
+                ? await baixarCertificadoApresentacaoGrupo(user, g.trabalhoIds[0])
+                : await baixarCertificadosApresentacaoGrupoLote(user, g.trabalhoIds)
+          : await baixarCertificado(user, { papel: g.papel, eventoId: g.eventoId });
     if (!resultado.ok) setErroChave({ chave, msg: resultado.erro });
     setBaixandoChave(null);
   }
@@ -167,7 +187,8 @@ export default function AvaliadorCertificacoesPage() {
           </h1>
           <p className="text-sm text-fatec-muted">
             Declarações emitidas por sua participação como avaliador(a),
-            moderador(a), orientador(a) ou organização — uma por evento.
+            moderador(a), orientador(a) ou organização — uma por evento (e,
+            pra banca de TCC, uma por trabalho).
           </p>
         </header>
 
@@ -197,7 +218,7 @@ export default function AvaliadorCertificacoesPage() {
           ) : (
             <div className="flex flex-col gap-3">
               {grupos.map((g) => {
-                const chave = `${g.eventoId}_${g.papel}`;
+                const chave = g.papel === "banca_tcc" ? `banca_tcc_${g.trabalhoId}` : `${g.eventoId}_${g.papel}`;
                 return (
                   <div
                     key={chave}
@@ -209,7 +230,11 @@ export default function AvaliadorCertificacoesPage() {
                       </span>
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-medium text-fatec-navy-900">
-                          {g.eventoNome}
+                          {/* Banca de TCC é 1 linha por trabalho (2026-12-09)
+                              — mostra o(s) aluno(s) em destaque, não o
+                              evento, senão 2 trabalhos do mesmo evento
+                              ficariam com o mesmo título visível. */}
+                          {g.papel === "banca_tcc" ? g.rotulo : g.eventoNome}
                         </p>
                         <p className="text-sm text-fatec-muted">
                           {g.papel === "avaliador"
@@ -218,7 +243,9 @@ export default function AvaliadorCertificacoesPage() {
                               ? "Apresentação"
                               : g.papel === "orientador"
                                 ? "Orientação"
-                                : "Organização"}
+                                : g.papel === "banca_tcc"
+                                  ? `Certificado de banca de TCC · ${g.eventoNome}`
+                                  : "Organização"}
                           {/* Quantos trabalhos (2026-12-09) — só pro
                               orientador de MAC com mais de 1: avisa que o
                               download vai juntar tudo num PDF só. */}
@@ -239,7 +266,7 @@ export default function AvaliadorCertificacoesPage() {
                           ) : (
                             <Download className="h-4 w-4" strokeWidth={1.75} />
                           )}
-                          Baixar declaração
+                          {g.papel === "banca_tcc" ? "Baixar certificado" : "Baixar declaração"}
                         </button>
                       ) : (
                         <span className="flex flex-none items-center gap-1.5 text-xs font-medium text-fatec-muted">

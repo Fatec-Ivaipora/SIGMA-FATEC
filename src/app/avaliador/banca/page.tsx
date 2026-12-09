@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CalendarCheck, Check, Download, GraduationCap } from "lucide-react";
+import { CalendarCheck, Check, GraduationCap } from "lucide-react";
 import type { User } from "firebase/auth";
 import { Modal } from "@/components/Modal";
 import { Sidebar } from "@/components/Sidebar";
@@ -9,7 +9,6 @@ import { navParaPerfil } from "@/lib/navAvaliacao";
 import { useRequireAuth } from "@/lib/useRequireAuth";
 import { useEventos } from "@/lib/data/eventos";
 import { useTrabalhos, type Trabalho } from "@/lib/data/trabalhos";
-import { baixarCertificadoBancaTCC } from "@/lib/baixarCertificado";
 import {
   diasDoIntervalo,
   salvarMinhaDisponibilidade,
@@ -326,20 +325,6 @@ function MinhasBancasView({
     );
   const [avaliandoId, setAvaliandoId] = useState<string | null>(null);
   const trabalhoAvaliando = minhasBancas.find((t) => t.id === avaliandoId);
-  const [baixandoId, setBaixandoId] = useState<string | null>(null);
-  const [erroBaixar, setErroBaixar] = useState<string | null>(null);
-
-  async function baixarCertificado(trabalhoId: string) {
-    if (!user) return;
-    setErroBaixar(null);
-    setBaixandoId(trabalhoId);
-    try {
-      const resultado = await baixarCertificadoBancaTCC(user, trabalhoId);
-      if (!resultado.ok) setErroBaixar(resultado.erro);
-    } finally {
-      setBaixandoId(null);
-    }
-  }
 
   if (minhasBancas.length === 0) {
     return (
@@ -357,9 +342,6 @@ function MinhasBancasView({
           t.avaliacoesBanca?.find((av) => av.alunoUid === a.uid)?.notas.some((n) => n.uid === uid),
         ).length;
         const todosAvaliados = alunos.length > 0 && feitos === alunos.length;
-        const todosAprovados = alunos.every(
-          (a) => t.avaliacoesBanca?.find((av) => av.alunoUid === a.uid)?.statusFinal === "tcc_aprovado",
-        );
         // Tag (2026-11-17, pedido explícito do usuário) — a mesma pessoa
         // pode ser orientador(a) num trabalho e avaliador(a) em outro, no
         // mesmo evento; deixa claro em qual papel entra em CADA banca.
@@ -417,17 +399,6 @@ function MinhasBancasView({
                 </div>
               </div>
               <div className="flex flex-none items-center gap-2">
-                {todosAprovados && (
-                  <button
-                    type="button"
-                    onClick={() => baixarCertificado(t.id)}
-                    disabled={baixandoId === t.id}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-fatec-line px-3 py-1.5 text-xs font-semibold text-fatec-navy-900 transition-colors hover:bg-fatec-navy-50 disabled:cursor-not-allowed disabled:text-fatec-muted"
-                  >
-                    <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    {baixandoId === t.id ? "Gerando..." : "Certificado"}
-                  </button>
-                )}
                 {!t.bancaData ? null : todosAvaliados ? (
                   <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
                     {alunos.length > 1 ? "Notas lançadas" : "Nota lançada"}
@@ -446,7 +417,6 @@ function MinhasBancasView({
           </div>
         );
       })}
-      {erroBaixar && <p className="text-sm text-rose-600">{erroBaixar}</p>}
 
       {trabalhoAvaliando && uid && (
         <ModalAvaliarBanca
