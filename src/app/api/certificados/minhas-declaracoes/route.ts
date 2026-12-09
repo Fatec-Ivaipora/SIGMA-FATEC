@@ -142,31 +142,31 @@ export async function GET(request: Request) {
       const eventoId = t.eventoId as string;
       const eventoTipo = eventoPorId.get(eventoId)?.tipo as string | undefined;
       if (eventoTipo !== "tcc" && t.status !== "aceito") continue; // MAC: só aceito, igual sempre foi.
-      const liberado = t.certificadoLiberado === true;
       if (eventoTipo === "tcc") {
-        // TCC: 1 declaração por evento — mesmo texto genérico pra qualquer
-        // trabalho que essa pessoa orientou nele, só prioriza um já liberado
-        // como representante.
-        const chave = `${eventoId}_orientador`;
-        const atual =
-          grupos.get(chave) ??
-          { eventoId, eventoNome: nomeDoEvento(eventoId), papel: "orientador" as const, liberado: false, eventoTipo };
-        if (!atual.trabalhoId || (liberado && !atual.liberado)) atual.trabalhoId = d.id;
-        atual.liberado = atual.liberado || liberado;
-        grupos.set(chave, atual);
-      } else {
-        // MAC/simples: 1 declaração por evento, igual avaliador/moderador —
-        // mas guarda TODOS os trabalhoIds (não só 1 representante), porque
-        // cada um gera seu próprio certificado e o front baixa todos juntos
-        // num PDF só (ver /api/certificados/apresentacao-grupo/lote).
-        const chave = `${eventoId}_orientador`;
-        const atual =
-          grupos.get(chave) ??
-          { eventoId, eventoNome: nomeDoEvento(eventoId), papel: "orientador" as const, liberado: false, eventoTipo, trabalhoIds: [] };
-        atual.trabalhoIds!.push(d.id);
-        atual.liberado = atual.liberado || liberado;
-        grupos.set(chave, atual);
+        // TCC: declaração de orientador(a) REMOVIDA daqui (2026-12-09,
+        // achado real da usuária — "na tela da maria tem uma coisa a mais
+        // que não faz sentido"). Esse mesmo trabalho já entra no papel
+        // "banca_tcc" logo abaixo (ver trabalhosBancaTCC), que é o
+        // documento de verdade pra quem orientou TCC — essa declaração
+        // genérica nunca tinha como liberar mesmo (checava
+        // trabalho.certificadoLiberado/status, mas TCC usa
+        // avaliacoesBanca[].certificadoLiberado POR ALUNO, nunca esses dois
+        // campos) e ficava presa em "Aguardando liberação" pra sempre,
+        // duplicando a linha de banca sem nenhuma vantagem.
+        continue;
       }
+      const liberado = t.certificadoLiberado === true;
+      // MAC/simples: 1 declaração por evento, igual avaliador/moderador —
+      // mas guarda TODOS os trabalhoIds (não só 1 representante), porque
+      // cada um gera seu próprio certificado e o front baixa todos juntos
+      // num PDF só (ver /api/certificados/apresentacao-grupo/lote).
+      const chave = `${eventoId}_orientador`;
+      const atual =
+        grupos.get(chave) ??
+        { eventoId, eventoNome: nomeDoEvento(eventoId), papel: "orientador" as const, liberado: false, eventoTipo, trabalhoIds: [] };
+      atual.trabalhoIds!.push(d.id);
+      atual.liberado = atual.liberado || liberado;
+      grupos.set(chave, atual);
     }
 
     // Certificado de banca de TCC — 1 linha por EVENTO (não por trabalho,

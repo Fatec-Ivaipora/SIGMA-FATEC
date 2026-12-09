@@ -127,7 +127,14 @@ function LinhaCertificadoBancaTCC({
   onBaixarParticipacao: () => void;
 }) {
   return (
-    <div className="flex flex-col gap-2 rounded-2xl border border-fatec-line bg-white p-5">
+    <div className="flex flex-col gap-4 rounded-2xl border border-fatec-line bg-white p-5">
+      {/* Cabeçalho e botões em blocos separados, empilhando no celular
+          (2026-12-09, achado real da usuária — "tá muito ruim essa
+          responsividade da tela do celular da aluna": os 2 botões, cada um
+          com texto longo, cabiam numa linha só com ícone+título no desktop,
+          mas numa tela estreita isso espremia tudo e os botões ficavam
+          encavalados em cima do título. Cada bloco agora tem sua própria
+          linha; só a partir de sm: eles voltam a ficar lado a lado. */}
       <div className="flex items-center gap-4">
         <span className="flex h-11 w-11 flex-none items-center justify-center rounded-xl bg-fatec-orange-100 text-fatec-orange-600">
           <Award className="h-5 w-5" strokeWidth={1.75} />
@@ -136,34 +143,34 @@ function LinhaCertificadoBancaTCC({
           <p className="truncate font-medium text-fatec-navy-900">{tituloExibicao(trabalho.titulo)}</p>
           <p className="text-sm text-fatec-muted">{evento?.nome ?? trabalho.eventoId}</p>
         </div>
-        <div className="flex flex-none flex-col gap-2 sm:flex-row">
-          <button
-            type="button"
-            onClick={onBaixar}
-            disabled={baixando}
-            className="flex flex-none items-center gap-1.5 rounded-xl bg-fatec-orange-500 px-4 py-2 text-sm font-semibold text-white shadow-md shadow-fatec-orange-500/25 transition-colors hover:bg-fatec-orange-600 disabled:cursor-not-allowed disabled:bg-fatec-navy-100 disabled:text-fatec-muted disabled:shadow-none"
-          >
-            {baixando ? (
-              <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
-            ) : (
-              <Download className="h-4 w-4" strokeWidth={1.75} />
-            )}
-            Certificado de banca
-          </button>
-          <button
-            type="button"
-            onClick={onBaixarParticipacao}
-            disabled={baixandoParticipacao}
-            className="flex flex-none items-center gap-1.5 rounded-xl border border-fatec-orange-500 px-4 py-2 text-sm font-semibold text-fatec-orange-600 transition-colors hover:bg-fatec-orange-50 disabled:cursor-not-allowed disabled:border-fatec-navy-100 disabled:text-fatec-muted"
-          >
-            {baixandoParticipacao ? (
-              <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
-            ) : (
-              <Download className="h-4 w-4" strokeWidth={1.75} />
-            )}
-            Certificado de participação
-          </button>
-        </div>
+      </div>
+      <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+        <button
+          type="button"
+          onClick={onBaixar}
+          disabled={baixando}
+          className="flex items-center justify-center gap-1.5 rounded-xl bg-fatec-orange-500 px-4 py-2 text-sm font-semibold text-white shadow-md shadow-fatec-orange-500/25 transition-colors hover:bg-fatec-orange-600 disabled:cursor-not-allowed disabled:bg-fatec-navy-100 disabled:text-fatec-muted disabled:shadow-none"
+        >
+          {baixando ? (
+            <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+          ) : (
+            <Download className="h-4 w-4" strokeWidth={1.75} />
+          )}
+          Certificado de banca
+        </button>
+        <button
+          type="button"
+          onClick={onBaixarParticipacao}
+          disabled={baixandoParticipacao}
+          className="flex items-center justify-center gap-1.5 rounded-xl border border-fatec-orange-500 px-4 py-2 text-sm font-semibold text-fatec-orange-600 transition-colors hover:bg-fatec-orange-50 disabled:cursor-not-allowed disabled:border-fatec-navy-100 disabled:text-fatec-muted"
+        >
+          {baixandoParticipacao ? (
+            <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+          ) : (
+            <Download className="h-4 w-4" strokeWidth={1.75} />
+          )}
+          Certificado de participação
+        </button>
       </div>
       {erro && (
         <p className="rounded-xl bg-rose-50 px-4 py-2.5 text-sm text-rose-700">{erro}</p>
