@@ -249,6 +249,29 @@ export async function baixarRelatorioCargoEvento(
   return { ok: true };
 }
 
+/** Relatório de notas finais de TCC, dividido por curso (2026-12-09, pedido
+ * explícito do usuário — "no resultado precisamos de um botão gerar
+ * relatório de notas... dividido em enfermagem e biomedicina"). Ver
+ * /api/relatorios/notas-tcc. */
+export async function baixarRelatorioNotasTcc(
+  user: User,
+  eventoId: string,
+): Promise<{ ok: true } | { ok: false; erro: string }> {
+  const idToken = await user.getIdToken();
+  const res = await fetch(`/api/relatorios/notas-tcc?eventoId=${encodeURIComponent(eventoId)}`, {
+    headers: { Authorization: `Bearer ${idToken}` },
+  });
+  if (!res.ok) {
+    const corpo = await res.json().catch(() => null);
+    return { ok: false, erro: corpo?.erro ?? "Não foi possível gerar o relatório." };
+  }
+  const blob = await res.blob();
+  const nomeArquivo =
+    res.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1] ?? "relatorio-notas.pdf";
+  dispararDownload(blob, nomeArquivo);
+  return { ok: true };
+}
+
 /** PDF da banca de TCC, agrupado por sala (2026-11-24, pedido explícito do
  * usuário) — ver GET /api/ensalamento/pdf-banca. Mesmo padrão de download
  * das funções acima. */

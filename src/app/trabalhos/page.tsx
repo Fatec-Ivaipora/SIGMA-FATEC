@@ -52,7 +52,8 @@ import {
   notificarAlteracaoAdmin,
 } from "@/lib/notificarEmail";
 import { tituloExibicao } from "@/lib/tituloTrabalho";
-import { baixarCertificadosImpressao, baixarPodioPorArea } from "@/lib/baixarCertificado";
+import { baixarCertificadosImpressao, baixarPodioPorArea, baixarRelatorioNotasTcc } from "@/lib/baixarCertificado";
+import { useAuth } from "@/lib/auth";
 import { CRITERIOS_AVALIACAO, NOTAS_AVALIACAO } from "@/lib/criteriosAvaliacao";
 import {
   enviarParaResultadoTCC,
@@ -702,6 +703,22 @@ function TrabalhosTCCView({
       setLiberandoCertificados(false);
     }
   }
+
+  // Relatório de notas finais, dividido por curso (2026-12-09, pedido
+  // explícito do usuário — "no resultado precisamos de um botão gerar
+  // relatório de notas... dividido em enfermagem e biomedicina"). Ver
+  // /api/relatorios/notas-tcc.
+  const { user } = useAuth();
+  const [gerandoRelatorioNotas, setGerandoRelatorioNotas] = useState(false);
+  const [erroRelatorioNotas, setErroRelatorioNotas] = useState<string | null>(null);
+  async function handleGerarRelatorioNotas() {
+    if (!user) return;
+    setErroRelatorioNotas(null);
+    setGerandoRelatorioNotas(true);
+    const resultado = await baixarRelatorioNotasTcc(user, evento.id);
+    if (!resultado.ok) setErroRelatorioNotas(resultado.erro);
+    setGerandoRelatorioNotas(false);
+  }
   // Envio em lote pra Resultado (2026-11-24, pedido explícito do usuário —
   // "igual na MAC, seleciona os trabalhos e envia pra resultado só os que
   // estão com as 3 notas; quem falta nota fica banca agendada, não pode
@@ -970,6 +987,18 @@ function TrabalhosTCCView({
             {selecionadosTCC.size > 0 && ` (${selecionadosTCC.size})`}
           </button>
         )}
+        {etapa === "resultado" && (
+          <button
+            type="button"
+            onClick={handleGerarRelatorioNotas}
+            disabled={gerandoRelatorioNotas}
+            className={`rounded-xl border border-fatec-line px-4 py-2.5 text-sm font-semibold text-fatec-navy-900 transition-colors hover:bg-fatec-navy-50 disabled:cursor-not-allowed disabled:text-fatec-muted ${
+              candidatosLiberarCertificado.length > 0 ? "" : "ml-auto"
+            }`}
+          >
+            {gerandoRelatorioNotas ? "Gerando..." : "Gerar relatório de notas"}
+          </button>
+        )}
         {etapa === "resultado" && candidatosLiberarCertificado.length > 0 && (
           <button
             type="button"
@@ -983,6 +1012,9 @@ function TrabalhosTCCView({
           </button>
         )}
       </div>
+      {etapa === "resultado" && erroRelatorioNotas && (
+        <p className="mt-2 rounded-xl bg-rose-50 px-4 py-2.5 text-sm text-rose-700">{erroRelatorioNotas}</p>
+      )}
 
       {/* overflow-hidden tirado de propósito (2026-11-30, achado real — o
           tooltip de BadgeNotasBanca abre pra cima e ficava cortado pela
