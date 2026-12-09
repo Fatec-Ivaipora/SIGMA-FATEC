@@ -127,7 +127,11 @@ export async function GET(request: Request) {
       CertificadoBancaTCCPDF({
         banca: [...bancaAvaliadores, { nome: trabalho.nomeOrientador as string }],
         tituloTrabalho: tituloExibicao(trabalho.titulo as string),
-        alunoNomes: [trabalho.alunoNome as string],
+        // Dupla (2026-12-09, achado real da usuária — "era uma dupla e veio
+        // só o nome da primeira autora"): faltava juntar participantesNomes,
+        // ficava só o autor principal. Mesma junção já usada em
+        // declaracoes/page.tsx pra montar a lista de candidatos.
+        alunoNomes: [trabalho.alunoNome as string, ...((trabalho.participantesNomes as string[] | undefined) ?? [])],
         nomeOrientador: trabalho.nomeOrientador as string,
         curso,
         assinantes,

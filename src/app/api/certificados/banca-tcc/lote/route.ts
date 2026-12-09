@@ -105,7 +105,10 @@ export async function GET(request: Request) {
         return {
           banca: [...bancaAvaliadores, { nome: t.nomeOrientador as string }],
           tituloTrabalho: tituloExibicao(t.titulo as string),
-          alunoNomes: [t.alunoNome as string],
+          // Dupla (2026-12-09, achado real da usuária — "era uma dupla e veio
+          // só o nome da primeira autora"): mesma correção da rota individual
+          // (banca-tcc/route.ts) — faltava juntar participantesNomes.
+          alunoNomes: [t.alunoNome as string, ...((t.participantesNomes as string[] | undefined) ?? [])],
           nomeOrientador: t.nomeOrientador as string,
           curso,
           assinantes,
