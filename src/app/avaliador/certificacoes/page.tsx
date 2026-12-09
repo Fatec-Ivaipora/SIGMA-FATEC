@@ -6,6 +6,7 @@ import { Sidebar } from "@/components/Sidebar";
 import { navParaPerfil } from "@/lib/navAvaliacao";
 import { useRequireAuth } from "@/lib/useRequireAuth";
 import { baixarCertificado, baixarCertificadoApresentacaoGrupo } from "@/lib/baixarCertificado";
+import { tituloExibicao } from "@/lib/tituloTrabalho";
 
 // "organizador" (2026-12-04, achado real do usuário — cadastrado na comissão
 // organizadora de um evento, "minha conta não tem o certificado de
@@ -29,6 +30,13 @@ type Grupo = {
   // MAC agora também pode vincular orientadorUid por nome (ver
   // src/lib/vincularOrientador.ts) e passou a aparecer aqui também.
   eventoTipo?: string;
+  // Só vem preenchido pro orientador de MAC (2026-12-09, achado real do
+  // usuário — "da Mariana só apareceu 1, ela tinha uns 28 trabalhos"): cada
+  // trabalho de MAC vira uma linha própria (o certificado de apresentação
+  // imprime o título e os nomes específicos daquele trabalho, diferente do
+  // orientador de TCC, que tem só 1 declaração genérica por evento) — o
+  // título aqui é o que diferencia as várias linhas do mesmo evento.
+  titulo?: string;
 };
 
 export default function AvaliadorCertificacoesPage() {
@@ -86,6 +94,7 @@ export default function AvaliadorCertificacoesPage() {
               liberado: boolean;
               trabalhoId?: string;
               eventoTipo?: string;
+              titulo?: string;
             }[]
           ).map((d) => ({
             eventoId: d.eventoId,
@@ -94,6 +103,7 @@ export default function AvaliadorCertificacoesPage() {
             algumLiberado: d.liberado,
             trabalhoId: d.trabalhoId,
             eventoTipo: d.eventoTipo,
+            titulo: d.titulo,
           })),
         );
       } catch {
@@ -109,7 +119,7 @@ export default function AvaliadorCertificacoesPage() {
 
   async function baixar(g: Grupo) {
     if (!user) return;
-    const chave = `${g.eventoId}_${g.papel}`;
+    const chave = `${g.eventoId}_${g.papel}_${g.trabalhoId ?? ""}`;
     setErroChave(null);
     setBaixandoChave(chave);
     // Orientador baixa por trabalhoId, não por eventoId — é a única exceção
@@ -180,7 +190,7 @@ export default function AvaliadorCertificacoesPage() {
           ) : (
             <div className="flex flex-col gap-3">
               {grupos.map((g) => {
-                const chave = `${g.eventoId}_${g.papel}`;
+                const chave = `${g.eventoId}_${g.papel}_${g.trabalhoId ?? ""}`;
                 return (
                   <div
                     key={chave}
@@ -202,6 +212,12 @@ export default function AvaliadorCertificacoesPage() {
                               : g.papel === "orientador"
                                 ? "Orientação"
                                 : "Organização"}
+                          {/* Título do trabalho (2026-12-09) — só existe pro
+                              orientador de MAC, que tem 1 linha por trabalho
+                              (ver comentário no tipo Grupo acima); sem isso,
+                              várias linhas do mesmo evento ficavam idênticas
+                              na tela. */}
+                          {g.titulo ? ` · ${tituloExibicao(g.titulo)}` : ""}
                         </p>
                       </div>
                       {g.algumLiberado ? (

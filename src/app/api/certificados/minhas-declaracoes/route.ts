@@ -17,9 +17,11 @@ import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
  * dos trabalhos. O download em si continua em GET /api/certificados, que
  * já confere pelo uid (não pelo cargo).
  *
- * Mesma regra de agrupamento da tela: uma declaração por (evento, papel);
- * aparece com pelo menos 1 trabalho aceito; libera o download se algum
- * desses aceitos tiver certificadoLiberado. */
+ * Mesma regra de agrupamento da tela: uma declaração por (evento, papel)
+ * pra avaliador/moderador/organizador/orientador de TCC; aparece com pelo
+ * menos 1 trabalho aceito; libera o download se algum desses aceitos tiver
+ * certificadoLiberado. Orientador de MAC é exceção (2026-12-09, ver
+ * comentário mais abaixo) — 1 linha por trabalho, nunca agrupa. */
 export async function GET(request: Request) {
   const authHeader = request.headers.get("authorization");
   const idToken = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null;
@@ -56,56 +58,88 @@ export async function GET(request: Request) {
       db.collection("trabalhos").where("orientadorUid", "==", uid).where("status", "==", "aceito").get(),
     ]);
 
+    // Tipo do evento decide como agrupar orientador (ver abaixo) — busca
+    // ANTES de montar os grupos, não depois (2026-12-09, achado real do
+    // usuário — "da Mariana só apareceu 1, ela tinha uns 28 trabalhos"). Os
+    // outros papéis (avaliador/moderador/organizador) só precisam do nome.
+    const eventoIdsBrutos = new Set<string>();
+    for (const d of comoAvaliador.docs) eventoIdsBrutos.add(d.data().eventoId as string);
+    for (const d of comoModerador.docs) eventoIdsBrutos.add(d.data().eventoId as string);
+    for (const d of comoOrganizador.docs) eventoIdsBrutos.add(d.data().eventoId as string);
+    for (const d of comoOrientadorTCC.docs) eventoIdsBrutos.add(d.data().eventoId as string);
+    const eventoIds = [...eventoIdsBrutos];
+    const eventos = eventoIds.length ? await db.getAll(...eventoIds.map((id) => db.doc(`eventos/${id}`))) : [];
+    const eventoPorId = new Map(eventos.map((e) => [e.id, e.data()]));
+    const nomeDoEvento = (eventoId: string) => (eventoPorId.get(eventoId)?.nome as string | undefined) ?? eventoId;
+
     type Grupo = {
       eventoId: string;
+      eventoNome: string;
       papel: "avaliador" | "moderador" | "organizador" | "orientador";
       liberado: boolean;
-      // Só usado pelo papel "orientador" — a declaração ali é emitida por
-      // trabalho (GET /api/certificados?papel=orientador&trabalhoId=... pra
-      // TCC, ou GET /api/certificados/apresentacao-grupo?trabalhoId=... pra
-      // MAC — ver eventoTipo abaixo), não por evento, mas o CONTEÚDO não
-      // muda entre os trabalhos que a mesma pessoa orientou no mesmo evento
-      // (só evento+nome) — qualquer um serve de representante; prioriza um
-      // que já esteja liberado.
       trabalhoId?: string;
       // Só preenchido pro papel "orientador" (2026-12-09) — o front usa isso
-      // pra escolher qual das 2 rotas acima chamar: "tcc" baixa a declaração
-      // individual de orientador(a); qualquer outro tipo (MAC/simples) baixa
-      // o certificado de apresentação em grupo, que é o que existe pra eles.
+      // pra escolher qual rota chamar: "tcc" baixa a declaração individual
+      // de orientador(a) (GET /api/certificados?papel=orientador); qualquer
+      // outro tipo (MAC/simples) baixa o certificado de apresentação em
+      // grupo (GET /api/certificados/apresentacao-grupo), que é o que
+      // existe pra esse papel nesse tipo de evento.
       eventoTipo?: string;
+      // Só preenchido pro orientador de MAC (ver mais abaixo) — diferente
+      // da declaração de orientador(a) do TCC (texto genérico, qualquer
+      // trabalho serve de representante), o certificado de apresentação
+      // imprime o título e os nomes do trabalho ESPECÍFICO — por isso cada
+      // trabalho vira uma linha própria aqui, não 1 só por evento.
+      titulo?: string;
     };
     const grupos = new Map<string, Grupo>();
-    const registrar = (
+    const registrarPorEvento = (
       eventoId: string,
-      papel: Grupo["papel"],
+      papel: "avaliador" | "moderador" | "organizador",
       liberado: boolean,
-      trabalhoId?: string,
     ) => {
       const chave = `${eventoId}_${papel}`;
-      const atual = grupos.get(chave) ?? { eventoId, papel, liberado: false };
-      if (trabalhoId && (!atual.trabalhoId || (liberado && !atual.liberado))) {
-        atual.trabalhoId = trabalhoId;
-      }
+      const atual = grupos.get(chave) ?? { eventoId, eventoNome: nomeDoEvento(eventoId), papel, liberado: false };
       atual.liberado = atual.liberado || liberado;
       grupos.set(chave, atual);
     };
-    for (const d of comoAvaliador.docs) registrar(d.data().eventoId as string, "avaliador", d.data().certificadoLiberado === true);
-    for (const d of comoModerador.docs) registrar(d.data().eventoId as string, "moderador", d.data().certificadoLiberado === true);
-    for (const d of comoOrganizador.docs) registrar(d.data().eventoId as string, "organizador", d.data().certificadoLiberado === true);
-    for (const d of comoOrientadorTCC.docs) registrar(d.data().eventoId as string, "orientador", d.data().certificadoLiberado === true, d.id);
+    for (const d of comoAvaliador.docs) registrarPorEvento(d.data().eventoId as string, "avaliador", d.data().certificadoLiberado === true);
+    for (const d of comoModerador.docs) registrarPorEvento(d.data().eventoId as string, "moderador", d.data().certificadoLiberado === true);
+    for (const d of comoOrganizador.docs) registrarPorEvento(d.data().eventoId as string, "organizador", d.data().certificadoLiberado === true);
 
-    const eventoIds = [...new Set([...grupos.values()].map((g) => g.eventoId))];
-    const eventos = eventoIds.length ? await db.getAll(...eventoIds.map((id) => db.doc(`eventos/${id}`))) : [];
-    const nomeEvento = new Map(eventos.map((e) => [e.id, (e.data()?.nome as string | undefined) ?? e.id]));
-    const tipoEvento = new Map(eventos.map((e) => [e.id, e.data()?.tipo as string | undefined]));
+    for (const d of comoOrientadorTCC.docs) {
+      const t = d.data();
+      const eventoId = t.eventoId as string;
+      const eventoTipo = eventoPorId.get(eventoId)?.tipo as string | undefined;
+      const liberado = t.certificadoLiberado === true;
+      if (eventoTipo === "tcc") {
+        // TCC: 1 declaração por evento — mesmo texto genérico pra qualquer
+        // trabalho que essa pessoa orientou nele, só prioriza um já liberado
+        // como representante.
+        const chave = `${eventoId}_orientador`;
+        const atual =
+          grupos.get(chave) ??
+          { eventoId, eventoNome: nomeDoEvento(eventoId), papel: "orientador" as const, liberado: false, eventoTipo };
+        if (!atual.trabalhoId || (liberado && !atual.liberado)) atual.trabalhoId = d.id;
+        atual.liberado = atual.liberado || liberado;
+        grupos.set(chave, atual);
+      } else {
+        // MAC/simples: 1 linha por TRABALHO, nunca colapsa — o certificado
+        // de apresentação imprime o título e os nomes específicos desse
+        // trabalho, diferente em cada um que a pessoa orientou.
+        grupos.set(`${eventoId}_orientador_${d.id}`, {
+          eventoId,
+          eventoNome: nomeDoEvento(eventoId),
+          papel: "orientador",
+          liberado,
+          trabalhoId: d.id,
+          eventoTipo,
+          titulo: t.titulo as string | undefined,
+        });
+      }
+    }
 
-    return NextResponse.json({
-      declaracoes: [...grupos.values()].map((g) => ({
-        ...g,
-        eventoNome: nomeEvento.get(g.eventoId) ?? g.eventoId,
-        ...(g.papel === "orientador" ? { eventoTipo: tipoEvento.get(g.eventoId) } : {}),
-      })),
-    });
+    return NextResponse.json({ declaracoes: [...grupos.values()] });
   } catch (e) {
     console.error("Erro ao listar declarações:", e);
     return NextResponse.json({ erro: "Erro interno ao listar as declarações." }, { status: 500 });
