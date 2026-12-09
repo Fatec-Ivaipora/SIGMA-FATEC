@@ -17,11 +17,15 @@ import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
  * dos trabalhos. O download em si continua em GET /api/certificados, que
  * já confere pelo uid (não pelo cargo).
  *
- * Mesma regra de agrupamento da tela: uma declaração por (evento, papel)
- * pra avaliador/moderador/organizador/orientador de TCC; aparece com pelo
- * menos 1 trabalho aceito; libera o download se algum desses aceitos tiver
- * certificadoLiberado. Orientador de MAC é exceção (2026-12-09, ver
- * comentário mais abaixo) — 1 linha por trabalho, nunca agrupa. */
+ * Mesma regra de agrupamento da tela: uma declaração por (evento, papel);
+ * aparece com pelo menos 1 trabalho aceito; libera o download se algum
+ * desses aceitos tiver certificadoLiberado. Orientador de MAC com mais de 1
+ * trabalho (2026-12-09, achado real do usuário — "da Mariana só apareceu 1,
+ * ela tinha uns 28 trabalhos") baixa todos JUNTOS num PDF só (ver
+ * trabalhoIds abaixo e /api/certificados/apresentacao-grupo/lote) — cada
+ * certificado imprime o título/nomes daquele trabalho específico, diferente
+ * da declaração de orientador(a) do TCC (texto genérico, qualquer trabalho
+ * serve de representante). */
 export async function GET(request: Request) {
   const authHeader = request.headers.get("authorization");
   const idToken = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null;
@@ -81,16 +85,17 @@ export async function GET(request: Request) {
       // Só preenchido pro papel "orientador" (2026-12-09) — o front usa isso
       // pra escolher qual rota chamar: "tcc" baixa a declaração individual
       // de orientador(a) (GET /api/certificados?papel=orientador); qualquer
-      // outro tipo (MAC/simples) baixa o certificado de apresentação em
-      // grupo (GET /api/certificados/apresentacao-grupo), que é o que
-      // existe pra esse papel nesse tipo de evento.
+      // outro tipo (MAC/simples) baixa o(s) certificado(s) de apresentação
+      // em grupo — 1 só (GET /api/certificados/apresentacao-grupo) ou vários
+      // juntos num PDF (GET /api/certificados/apresentacao-grupo/lote, ver
+      // trabalhoIds abaixo), dependendo de quantos a pessoa orientou.
       eventoTipo?: string;
-      // Só preenchido pro orientador de MAC (ver mais abaixo) — diferente
-      // da declaração de orientador(a) do TCC (texto genérico, qualquer
-      // trabalho serve de representante), o certificado de apresentação
-      // imprime o título e os nomes do trabalho ESPECÍFICO — por isso cada
-      // trabalho vira uma linha própria aqui, não 1 só por evento.
-      titulo?: string;
+      // Só preenchido pro orientador de MAC (2026-12-09) — TODOS os
+      // trabalhos que essa pessoa orientou nesse evento, não só 1
+      // representante (diferente do TCC): o certificado de apresentação
+      // imprime o título/nomes de cada trabalho, então o front precisa de
+      // todos pra baixar juntos em /lote quando tiver mais de 1.
+      trabalhoIds?: string[];
     };
     const grupos = new Map<string, Grupo>();
     const registrarPorEvento = (
@@ -124,18 +129,17 @@ export async function GET(request: Request) {
         atual.liberado = atual.liberado || liberado;
         grupos.set(chave, atual);
       } else {
-        // MAC/simples: 1 linha por TRABALHO, nunca colapsa — o certificado
-        // de apresentação imprime o título e os nomes específicos desse
-        // trabalho, diferente em cada um que a pessoa orientou.
-        grupos.set(`${eventoId}_orientador_${d.id}`, {
-          eventoId,
-          eventoNome: nomeDoEvento(eventoId),
-          papel: "orientador",
-          liberado,
-          trabalhoId: d.id,
-          eventoTipo,
-          titulo: t.titulo as string | undefined,
-        });
+        // MAC/simples: 1 declaração por evento, igual avaliador/moderador —
+        // mas guarda TODOS os trabalhoIds (não só 1 representante), porque
+        // cada um gera seu próprio certificado e o front baixa todos juntos
+        // num PDF só (ver /api/certificados/apresentacao-grupo/lote).
+        const chave = `${eventoId}_orientador`;
+        const atual =
+          grupos.get(chave) ??
+          { eventoId, eventoNome: nomeDoEvento(eventoId), papel: "orientador" as const, liberado: false, eventoTipo, trabalhoIds: [] };
+        atual.trabalhoIds!.push(d.id);
+        atual.liberado = atual.liberado || liberado;
+        grupos.set(chave, atual);
       }
     }
 

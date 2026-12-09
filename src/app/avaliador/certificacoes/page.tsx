@@ -5,8 +5,11 @@ import { Award, Clock, Download, Loader2 } from "lucide-react";
 import { Sidebar } from "@/components/Sidebar";
 import { navParaPerfil } from "@/lib/navAvaliacao";
 import { useRequireAuth } from "@/lib/useRequireAuth";
-import { baixarCertificado, baixarCertificadoApresentacaoGrupo } from "@/lib/baixarCertificado";
-import { tituloExibicao } from "@/lib/tituloTrabalho";
+import {
+  baixarCertificado,
+  baixarCertificadoApresentacaoGrupo,
+  baixarCertificadosApresentacaoGrupoLote,
+} from "@/lib/baixarCertificado";
 
 // "organizador" (2026-12-04, achado real do usuário — cadastrado na comissão
 // organizadora de um evento, "minha conta não tem o certificado de
@@ -31,12 +34,11 @@ type Grupo = {
   // src/lib/vincularOrientador.ts) e passou a aparecer aqui também.
   eventoTipo?: string;
   // Só vem preenchido pro orientador de MAC (2026-12-09, achado real do
-  // usuário — "da Mariana só apareceu 1, ela tinha uns 28 trabalhos"): cada
-  // trabalho de MAC vira uma linha própria (o certificado de apresentação
-  // imprime o título e os nomes específicos daquele trabalho, diferente do
-  // orientador de TCC, que tem só 1 declaração genérica por evento) — o
-  // título aqui é o que diferencia as várias linhas do mesmo evento.
-  titulo?: string;
+  // usuário — "da Mariana só apareceu 1, ela tinha uns 28 trabalhos"):
+  // TODOS os trabalhos que a pessoa orientou nesse evento — cada um gera o
+  // próprio certificado (nomes/título diferentes), então com mais de 1 o
+  // download junta tudo num PDF só (ver baixar() abaixo).
+  trabalhoIds?: string[];
 };
 
 export default function AvaliadorCertificacoesPage() {
@@ -94,7 +96,7 @@ export default function AvaliadorCertificacoesPage() {
               liberado: boolean;
               trabalhoId?: string;
               eventoTipo?: string;
-              titulo?: string;
+              trabalhoIds?: string[];
             }[]
           ).map((d) => ({
             eventoId: d.eventoId,
@@ -103,7 +105,7 @@ export default function AvaliadorCertificacoesPage() {
             algumLiberado: d.liberado,
             trabalhoId: d.trabalhoId,
             eventoTipo: d.eventoTipo,
-            titulo: d.titulo,
+            trabalhoIds: d.trabalhoIds,
           })),
         );
       } catch {
@@ -119,22 +121,27 @@ export default function AvaliadorCertificacoesPage() {
 
   async function baixar(g: Grupo) {
     if (!user) return;
-    const chave = `${g.eventoId}_${g.papel}_${g.trabalhoId ?? ""}`;
+    const chave = `${g.eventoId}_${g.papel}`;
     setErroChave(null);
     setBaixandoChave(chave);
-    // Orientador baixa por trabalhoId, não por eventoId — é a única exceção
+    // Orientador baixa por trabalho(s), não por eventoId — é a única exceção
     // (ver comentário no tipo Papel acima e em minhas-declaracoes/route.ts).
-    // TCC baixa a declaração individual de orientador(a); MAC/simples não
-    // tem esse documento separado — baixa o certificado de apresentação em
-    // grupo, que é o que existe pra orientador nesse tipo de evento
-    // (2026-12-09, ver src/lib/vincularOrientador.ts).
+    // TCC baixa a declaração individual de orientador(a) (texto genérico, 1
+    // trabalho representa todos). MAC/simples baixa o certificado de
+    // apresentação: 1 só se só orientou 1 trabalho nesse evento, ou todos
+    // juntos num PDF só se orientou mais de 1 (2026-12-09, achado real do
+    // usuário — "a Mariana foi orientadora de 28, baixa um só pdf").
     const resultado =
       g.papel === "orientador"
-        ? g.trabalhoId
-          ? g.eventoTipo === "tcc"
+        ? g.eventoTipo === "tcc"
+          ? g.trabalhoId
             ? await baixarCertificado(user, { papel: "orientador", trabalhoId: g.trabalhoId })
-            : await baixarCertificadoApresentacaoGrupo(user, g.trabalhoId)
-          : ({ ok: false, erro: "Não foi possível identificar o trabalho." } as const)
+            : ({ ok: false, erro: "Não foi possível identificar o trabalho." } as const)
+          : !g.trabalhoIds?.length
+            ? ({ ok: false, erro: "Não foi possível identificar o(s) trabalho(s)." } as const)
+            : g.trabalhoIds.length === 1
+              ? await baixarCertificadoApresentacaoGrupo(user, g.trabalhoIds[0])
+              : await baixarCertificadosApresentacaoGrupoLote(user, g.trabalhoIds)
         : await baixarCertificado(user, { papel: g.papel, eventoId: g.eventoId });
     if (!resultado.ok) setErroChave({ chave, msg: resultado.erro });
     setBaixandoChave(null);
@@ -190,7 +197,7 @@ export default function AvaliadorCertificacoesPage() {
           ) : (
             <div className="flex flex-col gap-3">
               {grupos.map((g) => {
-                const chave = `${g.eventoId}_${g.papel}_${g.trabalhoId ?? ""}`;
+                const chave = `${g.eventoId}_${g.papel}`;
                 return (
                   <div
                     key={chave}
@@ -212,12 +219,12 @@ export default function AvaliadorCertificacoesPage() {
                               : g.papel === "orientador"
                                 ? "Orientação"
                                 : "Organização"}
-                          {/* Título do trabalho (2026-12-09) — só existe pro
-                              orientador de MAC, que tem 1 linha por trabalho
-                              (ver comentário no tipo Grupo acima); sem isso,
-                              várias linhas do mesmo evento ficavam idênticas
-                              na tela. */}
-                          {g.titulo ? ` · ${tituloExibicao(g.titulo)}` : ""}
+                          {/* Quantos trabalhos (2026-12-09) — só pro
+                              orientador de MAC com mais de 1: avisa que o
+                              download vai juntar tudo num PDF só. */}
+                          {g.trabalhoIds && g.trabalhoIds.length > 1
+                            ? ` · ${g.trabalhoIds.length} trabalhos`
+                            : ""}
                         </p>
                       </div>
                       {g.algumLiberado ? (
