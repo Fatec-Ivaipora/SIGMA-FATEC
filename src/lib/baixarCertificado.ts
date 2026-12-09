@@ -413,6 +413,30 @@ export async function baixarCertificadoBancaTCC(
   return { ok: true };
 }
 
+/** Certificado de participação com carga horária pro(s) aluno(s) de TCC
+ * (2026-12-09, pedido explícito do usuário — "todos alunos tem que receber
+ * um certificado de participação de horas com o nome e a quantidade de
+ * horas que o evento dá") — separado do certificado de banca (sem hora
+ * nenhuma), ver /api/certificados/participacao-tcc. */
+export async function baixarCertificadoParticipacaoTCC(
+  user: User,
+  trabalhoId: string,
+): Promise<{ ok: true } | { ok: false; erro: string }> {
+  const idToken = await user.getIdToken();
+  const res = await fetch(`/api/certificados/participacao-tcc?trabalhoId=${encodeURIComponent(trabalhoId)}`, {
+    headers: { Authorization: `Bearer ${idToken}` },
+  });
+  if (!res.ok) {
+    const corpo = await res.json().catch(() => null);
+    return { ok: false, erro: corpo?.erro ?? "Não foi possível gerar o certificado." };
+  }
+  const blob = await res.blob();
+  const nomeArquivo =
+    res.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1] ?? "certificado-participacao.pdf";
+  dispararDownload(blob, nomeArquivo);
+  return { ok: true };
+}
+
 /** Vários certificados de banca de TCC num PDF só (2026-12-09, pedido
  * explícito do usuário — "os da banca de tcc poderia ter ficado junto em um
  * único pdf em vez de vários"). Ver /api/certificados/banca-tcc/lote. */

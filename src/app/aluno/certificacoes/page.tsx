@@ -19,7 +19,11 @@ import {
   useMonitoriasSimplesDoAluno,
   type MonitorEvento,
 } from "@/lib/data/monitores";
-import { baixarCertificado, baixarCertificadoBancaTCC } from "@/lib/baixarCertificado";
+import {
+  baixarCertificado,
+  baixarCertificadoBancaTCC,
+  baixarCertificadoParticipacaoTCC,
+} from "@/lib/baixarCertificado";
 import { tituloExibicao } from "@/lib/tituloTrabalho";
 
 /** Estado do botão de download isolado num componente próprio (2026-08-31)
@@ -96,19 +100,31 @@ function LinhaCertificado({
  * ("Minhas bancas"). Mesmo documento pros 3 membros da banca + aluno(s),
  * ver CertificadoBancaTCCPDF/GET /api/certificados/banca-tcc — aqui só
  * aparece depois de aprovado E liberado (avaliacoesBanca[].certificadoLiberado,
- * ver "Liberar certificado" em lote em /trabalhos → Resultado). */
+ * ver "Liberar certificado" em lote em /trabalhos → Resultado). Desde
+ * 2026-12-09 (pedido explícito do usuário — "todos alunos tem que receber
+ * um certificado de participação de horas com o nome e a quantidade de
+ * horas que o evento dá") também mostra, lado a lado, o certificado de
+ * PARTICIPAÇÃO (com carga horária, ver /api/certificados/participacao-tcc)
+ * — mesma liberação, documento separado porque o de banca nunca teve hora
+ * nenhuma impressa. */
 function LinhaCertificadoBancaTCC({
   trabalho,
   evento,
   baixando,
   erro,
   onBaixar,
+  baixandoParticipacao,
+  erroParticipacao,
+  onBaixarParticipacao,
 }: {
   trabalho: Trabalho;
   evento: Evento | undefined;
   baixando: boolean;
   erro: string | undefined;
   onBaixar: () => void;
+  baixandoParticipacao: boolean;
+  erroParticipacao: string | undefined;
+  onBaixarParticipacao: () => void;
 }) {
   return (
     <div className="flex flex-col gap-2 rounded-2xl border border-fatec-line bg-white p-5">
@@ -120,22 +136,40 @@ function LinhaCertificadoBancaTCC({
           <p className="truncate font-medium text-fatec-navy-900">{tituloExibicao(trabalho.titulo)}</p>
           <p className="text-sm text-fatec-muted">{evento?.nome ?? trabalho.eventoId}</p>
         </div>
-        <button
-          type="button"
-          onClick={onBaixar}
-          disabled={baixando}
-          className="flex flex-none items-center gap-1.5 rounded-xl bg-fatec-orange-500 px-4 py-2 text-sm font-semibold text-white shadow-md shadow-fatec-orange-500/25 transition-colors hover:bg-fatec-orange-600 disabled:cursor-not-allowed disabled:bg-fatec-navy-100 disabled:text-fatec-muted disabled:shadow-none"
-        >
-          {baixando ? (
-            <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
-          ) : (
-            <Download className="h-4 w-4" strokeWidth={1.75} />
-          )}
-          Baixar certificado
-        </button>
+        <div className="flex flex-none flex-col gap-2 sm:flex-row">
+          <button
+            type="button"
+            onClick={onBaixar}
+            disabled={baixando}
+            className="flex flex-none items-center gap-1.5 rounded-xl bg-fatec-orange-500 px-4 py-2 text-sm font-semibold text-white shadow-md shadow-fatec-orange-500/25 transition-colors hover:bg-fatec-orange-600 disabled:cursor-not-allowed disabled:bg-fatec-navy-100 disabled:text-fatec-muted disabled:shadow-none"
+          >
+            {baixando ? (
+              <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+            ) : (
+              <Download className="h-4 w-4" strokeWidth={1.75} />
+            )}
+            Certificado de banca
+          </button>
+          <button
+            type="button"
+            onClick={onBaixarParticipacao}
+            disabled={baixandoParticipacao}
+            className="flex flex-none items-center gap-1.5 rounded-xl border border-fatec-orange-500 px-4 py-2 text-sm font-semibold text-fatec-orange-600 transition-colors hover:bg-fatec-orange-50 disabled:cursor-not-allowed disabled:border-fatec-navy-100 disabled:text-fatec-muted"
+          >
+            {baixandoParticipacao ? (
+              <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+            ) : (
+              <Download className="h-4 w-4" strokeWidth={1.75} />
+            )}
+            Certificado de participação
+          </button>
+        </div>
       </div>
       {erro && (
         <p className="rounded-xl bg-rose-50 px-4 py-2.5 text-sm text-rose-700">{erro}</p>
+      )}
+      {erroParticipacao && (
+        <p className="rounded-xl bg-rose-50 px-4 py-2.5 text-sm text-rose-700">{erroParticipacao}</p>
       )}
     </div>
   );
@@ -358,6 +392,16 @@ export default function AlunoCertificacoesPage() {
     setBaixandoId(null);
   }
 
+  async function baixarParticipacaoTCC(trabalhoId: string) {
+    if (!user) return;
+    const chaveErro = `participacao-tcc_${trabalhoId}`;
+    setErroId(null);
+    setBaixandoId(chaveErro);
+    const resultado = await baixarCertificadoParticipacaoTCC(user, trabalhoId);
+    if (!resultado.ok) setErroId({ id: chaveErro, msg: resultado.erro });
+    setBaixandoId(null);
+  }
+
   const aceitos = trabalhos.filter((t) => t.status === "aceito");
   // certificadosLiberados filtra aqui (2026-09-30, pedido explícito do
   // usuário) — o item nem aparece na aba até a organização liberar; antes
@@ -475,6 +519,11 @@ export default function AlunoCertificacoesPage() {
                   baixando={baixandoId === `banca_${t.id}`}
                   erro={erroId?.id === `banca_${t.id}` ? erroId.msg : undefined}
                   onBaixar={() => baixarBancaTCC(t.id)}
+                  baixandoParticipacao={baixandoId === `participacao-tcc_${t.id}`}
+                  erroParticipacao={
+                    erroId?.id === `participacao-tcc_${t.id}` ? erroId.msg : undefined
+                  }
+                  onBaixarParticipacao={() => baixarParticipacaoTCC(t.id)}
                 />
               ))}
             </div>
