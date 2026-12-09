@@ -370,58 +370,90 @@ export function CertificadosApresentacaoImpressaoPDF({
  * secretaria) — regra: "Declaramos" fica só pra avaliador/moderador/monitor
  * (`DeclaracaoPDF`, papel individual, sem trabalho); apresentação e
  * premiação em grupo são sempre "Certificamos". */
-export function CertificadoGrupoApresentacaoPDF({
-  nomes,
-  eventoNome,
-  dataRealizacao,
-  tituloTrabalho,
-  assinantes,
-  registroNumero,
-}: {
+type DadosCertificadoGrupoApresentacao = {
   nomes: string[];
   eventoNome: string;
   dataRealizacao: string;
   tituloTrabalho: string;
   assinantes: AssinanteCertificado[];
   registroNumero?: number;
-}) {
+};
+
+// Extraído de CertificadoGrupoApresentacaoPDF (2026-12-09) pra poder desenhar
+// várias dessas página num Document só (ver CertificadosGrupoApresentacaoLotePDF
+// abaixo) — mesmo truque de PaginaApresentacao/CertificadosApresentacaoImpressaoPDF
+// logo acima. Conteúdo idêntico ao de antes, só virou função separada.
+function PaginaCertificadoGrupoApresentacao({
+  nomes,
+  eventoNome,
+  dataRealizacao,
+  tituloTrabalho,
+  assinantes,
+  registroNumero,
+}: DadosCertificadoGrupoApresentacao) {
   const plural = nomes.length > 1;
   return (
-    <Document>
-      <Page size="A4" orientation="landscape" style={estiloApresentacao.page}>
-        <Image fixed src={FUNDO_APRESENTACAO} style={estiloApresentacao.fundo} />
-        <View style={estiloApresentacao.conteudo}>
-          <Text style={estiloApresentacao.rotulo}>Certificamos que</Text>
-          <Text style={estiloApresentacao.nomes}>{juntarNomes(nomes.map((n) => n.toUpperCase()))}</Text>
-          <Text style={estiloApresentacao.corpo}>
-            {plural ? "participaram" : "participou"} da{" "}
-            <Text style={estiloApresentacao.negrito}>{eventoNome}</Text>, promovida
-            pela FATEC - Faculdade de Tecnologia do Vale do Ivaí, realizada no
-            dia {formatarDataExtenso(dataRealizacao)}, em Ivaiporã – PR,
-            apresentando o trabalho intitulado{"\n"}“
-            <Text style={estiloApresentacao.negrito}>{tituloTrabalho}</Text>”.
-          </Text>
-          <Text style={estiloApresentacao.data}>
-            Ivaiporã, {formatarDataExtenso(dataRealizacao)}.
-          </Text>
-          <View style={estiloApresentacao.assinaturas}>
-            {assinantes.map((a) => (
-              <BlocoAssinatura
-                key={a.id}
-                imagem={IMAGEM_POR_ASSINANTE[a.id]}
-                nome={a.nome}
-                cargo={a.cargo}
-                estilos={estiloApresentacao}
-              />
-            ))}
-          </View>
+    <Page size="A4" orientation="landscape" style={estiloApresentacao.page}>
+      <Image fixed src={FUNDO_APRESENTACAO} style={estiloApresentacao.fundo} />
+      <View style={estiloApresentacao.conteudo}>
+        <Text style={estiloApresentacao.rotulo}>Certificamos que</Text>
+        <Text style={estiloApresentacao.nomes}>{juntarNomes(nomes.map((n) => n.toUpperCase()))}</Text>
+        <Text style={estiloApresentacao.corpo}>
+          {plural ? "participaram" : "participou"} da{" "}
+          <Text style={estiloApresentacao.negrito}>{eventoNome}</Text>, promovida
+          pela FATEC - Faculdade de Tecnologia do Vale do Ivaí, realizada no
+          dia {formatarDataExtenso(dataRealizacao)}, em Ivaiporã – PR,
+          apresentando o trabalho intitulado{"\n"}“
+          <Text style={estiloApresentacao.negrito}>{tituloTrabalho}</Text>”.
+        </Text>
+        <Text style={estiloApresentacao.data}>
+          Ivaiporã, {formatarDataExtenso(dataRealizacao)}.
+        </Text>
+        <View style={estiloApresentacao.assinaturas}>
+          {assinantes.map((a) => (
+            <BlocoAssinatura
+              key={a.id}
+              imagem={IMAGEM_POR_ASSINANTE[a.id]}
+              nome={a.nome}
+              cargo={a.cargo}
+              estilos={estiloApresentacao}
+            />
+          ))}
         </View>
-        {registroNumero !== undefined && (
-          <Text fixed style={estiloApresentacao.registro}>
-            REGISTRO SOB O N° {registroNumero}, LIVRO N° 01
-          </Text>
-        )}
-      </Page>
+      </View>
+      {registroNumero !== undefined && (
+        <Text fixed style={estiloApresentacao.registro}>
+          REGISTRO SOB O N° {registroNumero}, LIVRO N° 01
+        </Text>
+      )}
+    </Page>
+  );
+}
+
+export function CertificadoGrupoApresentacaoPDF(props: DadosCertificadoGrupoApresentacao) {
+  return (
+    <Document>
+      <PaginaCertificadoGrupoApresentacao {...props} />
+    </Document>
+  );
+}
+
+/** Vários certificados de apresentação (um por trabalho) num PDF só (2026-12-09,
+ * pedido explícito do usuário — professor com várias orientações na MAC baixa
+ * tudo junto). Antes isso era feito renderizando um PDF por trabalho e juntando
+ * com pdf-lib; trocado por um Document só com várias páginas (mesmo padrão de
+ * CertificadosApresentacaoImpressaoPDF) — mais rápido e evita o timeout da
+ * Vercel que a versão anterior tava batendo com muitos trabalhos. */
+export function CertificadosGrupoApresentacaoLotePDF({
+  certificados,
+}: {
+  certificados: DadosCertificadoGrupoApresentacao[];
+}) {
+  return (
+    <Document>
+      {certificados.map((c, i) => (
+        <PaginaCertificadoGrupoApresentacao key={i} {...c} />
+      ))}
     </Document>
   );
 }

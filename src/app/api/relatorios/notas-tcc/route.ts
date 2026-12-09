@@ -13,6 +13,12 @@ function slug(texto: string): string {
     .toLowerCase();
 }
 
+// Campo com vírgula/aspas/quebra de linha precisa ficar entre aspas no CSV
+// (RFC 4180) — nome de aluno às vezes tem vírgula (sobrenomes compostos).
+function campoCsv(valor: string): string {
+  return /[",\n]/.test(valor) ? `"${valor.replace(/"/g, '""')}"` : valor;
+}
+
 /** Relatório de notas finais de TCC, dividido por curso (2026-12-09, pedido
  * explícito do usuário — "no resultado precisamos de um botão gerar
  * relatório de notas... nome de cada aluno e a média final, dividido em
@@ -92,6 +98,29 @@ export async function GET(request: Request) {
           .sort((a, b) => a.alunoNome.localeCompare(b.alunoNome, "pt-BR"))
           .map((a) => ({ nome: a.alunoNome, notaFinal: a.notaFinal })),
       }));
+
+    const formato = new URL(request.url).searchParams.get("formato") === "csv" ? "csv" : "pdf";
+
+    if (formato === "csv") {
+      const linhasCsv = ["Curso,Nome,Nota Final"];
+      for (const grupo of grupos) {
+        for (const aluno of grupo.alunos) {
+          linhasCsv.push(
+            `${campoCsv(grupo.curso)},${campoCsv(aluno.nome)},${aluno.notaFinal.toFixed(1)}`,
+          );
+        }
+      }
+      // BOM no início (2026-12-09) — sem isso o Excel abre acento errado.
+      const csv = "﻿" + linhasCsv.join("\r\n");
+      const nomeArquivoCsv = `relatorio-notas-${slug(evento.nome as string)}.csv`;
+      return new NextResponse(csv, {
+        headers: {
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": `attachment; filename="${nomeArquivoCsv}"`,
+          "Cache-Control": "no-store, no-cache, must-revalidate",
+        },
+      });
+    }
 
     const geradoEm = new Date().toLocaleString("pt-BR", {
       timeZone: "America/Sao_Paulo",

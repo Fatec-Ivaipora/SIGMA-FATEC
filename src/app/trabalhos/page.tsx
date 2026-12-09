@@ -706,18 +706,19 @@ function TrabalhosTCCView({
 
   // Relatório de notas finais, dividido por curso (2026-12-09, pedido
   // explícito do usuário — "no resultado precisamos de um botão gerar
-  // relatório de notas... dividido em enfermagem e biomedicina"). Ver
+  // relatório de notas... dividido em enfermagem e biomedicina"; CSV
+  // adicionado no mesmo dia, outro pedido explícito). Ver
   // /api/relatorios/notas-tcc.
   const { user } = useAuth();
-  const [gerandoRelatorioNotas, setGerandoRelatorioNotas] = useState(false);
+  const [gerandoRelatorioNotas, setGerandoRelatorioNotas] = useState<"pdf" | "csv" | null>(null);
   const [erroRelatorioNotas, setErroRelatorioNotas] = useState<string | null>(null);
-  async function handleGerarRelatorioNotas() {
+  async function handleGerarRelatorioNotas(formato: "pdf" | "csv") {
     if (!user) return;
     setErroRelatorioNotas(null);
-    setGerandoRelatorioNotas(true);
-    const resultado = await baixarRelatorioNotasTcc(user, evento.id);
+    setGerandoRelatorioNotas(formato);
+    const resultado = await baixarRelatorioNotasTcc(user, evento.id, formato);
     if (!resultado.ok) setErroRelatorioNotas(resultado.erro);
-    setGerandoRelatorioNotas(false);
+    setGerandoRelatorioNotas(null);
   }
   // Envio em lote pra Resultado (2026-11-24, pedido explícito do usuário —
   // "igual na MAC, seleciona os trabalhos e envia pra resultado só os que
@@ -988,16 +989,25 @@ function TrabalhosTCCView({
           </button>
         )}
         {etapa === "resultado" && (
-          <button
-            type="button"
-            onClick={handleGerarRelatorioNotas}
-            disabled={gerandoRelatorioNotas}
-            className={`rounded-xl border border-fatec-line px-4 py-2.5 text-sm font-semibold text-fatec-navy-900 transition-colors hover:bg-fatec-navy-50 disabled:cursor-not-allowed disabled:text-fatec-muted ${
-              candidatosLiberarCertificado.length > 0 ? "" : "ml-auto"
-            }`}
-          >
-            {gerandoRelatorioNotas ? "Gerando..." : "Gerar relatório de notas"}
-          </button>
+          <div className={`flex items-center gap-2 ${candidatosLiberarCertificado.length > 0 ? "" : "ml-auto"}`}>
+            <button
+              type="button"
+              onClick={() => handleGerarRelatorioNotas("pdf")}
+              disabled={gerandoRelatorioNotas !== null}
+              className="rounded-xl border border-fatec-line px-4 py-2.5 text-sm font-semibold text-fatec-navy-900 transition-colors hover:bg-fatec-navy-50 disabled:cursor-not-allowed disabled:text-fatec-muted"
+            >
+              {gerandoRelatorioNotas === "pdf" ? "Gerando..." : "Gerar relatório de notas"}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleGerarRelatorioNotas("csv")}
+              disabled={gerandoRelatorioNotas !== null}
+              title="Baixar a mesma lista em CSV (pra abrir no Excel)"
+              className="rounded-xl border border-fatec-line px-4 py-2.5 text-sm font-semibold text-fatec-navy-900 transition-colors hover:bg-fatec-navy-50 disabled:cursor-not-allowed disabled:text-fatec-muted"
+            >
+              {gerandoRelatorioNotas === "csv" ? "Gerando..." : "Baixar CSV"}
+            </button>
+          </div>
         )}
         {etapa === "resultado" && candidatosLiberarCertificado.length > 0 && (
           <button

@@ -120,7 +120,12 @@ export function RelatorioNotasTccPDF({
           </Text>
         ) : (
           grupos.map((grupo) => (
-            <View key={grupo.curso} wrap={false}>
+            // SEM wrap={false} aqui (2026-12-09, corrigindo um erro nosso) —
+            // com uma lista de alunos mais longa que o espaço restante da
+            // página, isso forçava o bloco inteiro a não quebrar e o
+            // react-pdf desenhava tudo encavalado, um nome em cima do outro.
+            // Sem essa trava o grupo flui normalmente pra página seguinte.
+            <View key={grupo.curso}>
               <Text style={estilos.curso}>{grupo.curso}</Text>
               {grupo.alunos.map((aluno, i) => (
                 <View
