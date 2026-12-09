@@ -23,11 +23,21 @@
  * com fundo transparente); (4) acrescentar a entrada aqui; (5) cadastrar o
  * arquivo no mapa IMAGEM_POR_ASSINANTE em src/lib/certificadosPdf.tsx (único
  * lugar que ainda precisa saber onde está o arquivo — esse import usa
- * `fs`/`node:path`, só roda no servidor). */
+ * `fs`/`node:path`, só roda no servidor).
+ *
+ * `cursoRestrito` (2026-12-09, pedido explícito do usuário — "quando liberar
+ * os certificados, no da biomedicina aparece a da Joana e no da enfermagem
+ * aparece a da Mariana") — mesmo conceito de Evento.cursoRestrito. Sem esse
+ * campo, o assinante vale pra qualquer curso, igual sempre foi. Com ele, só
+ * entra no certificado quando o curso do ALUNO (não do evento — um evento de
+ * TCC pode ter mais de um curso restrito) bate com a lista. Só o certificado
+ * de banca de TCC (GET /api/certificados/banca-tcc, que já resolve o curso
+ * por aluno) filtra por isso hoje — ver resolverAssinantesPorCurso lá. */
 export type AssinanteCertificado = {
   id: string;
   nome: string;
   cargo: string;
+  cursoRestrito?: string[];
 };
 
 export const ASSINANTES_CERTIFICADO: AssinanteCertificado[] = [
@@ -41,12 +51,12 @@ export const ASSINANTES_CERTIFICADO: AssinanteCertificado[] = [
     id: "mariana",
     nome: "Mariana Nunes dos Santos Sismeiro",
     cargo: "Coordenadora de Trabalho de Conclusão de Curso",
+    cursoRestrito: ["Enfermagem"],
   },
-  // 2026-12-09, pedido explícito do usuário — mesmo cargo da Mariana acima
-  // (as duas assinam, sem substituir uma a outra).
   {
     id: "joana",
     nome: "Joana Carolina Ostrowski Ramos",
-    cargo: "Coordenadora de Trabalho de Conclusão de Curso",
+    cargo: "Coordenadora de Curso",
+    cursoRestrito: ["Biomedicina"],
   },
 ];

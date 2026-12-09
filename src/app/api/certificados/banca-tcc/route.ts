@@ -93,12 +93,6 @@ export async function GET(request: Request) {
     if (!evento) {
       return NextResponse.json({ erro: "Evento não encontrado." }, { status: 404 });
     }
-    const assinantes: AssinanteCertificado[] = ((evento.assinantesCertificadoIds as string[] | undefined) ?? [])
-      .map((id) => ASSINANTES_CERTIFICADO.find((a) => a.id === id))
-      .filter((a): a is AssinanteCertificado => !!a);
-    if (assinantes.length === 0) {
-      return NextResponse.json({ erro: "Evento sem assinantes configurados." }, { status: 400 });
-    }
     // O curso impresso no certificado é o curso do PRÓPRIO aluno, não mais
     // "o" curso do evento (2026-11-17, pedido explícito do usuário — evento
     // de TCC agora pode ter mais de um curso restrito, ex. Enfermagem +
@@ -110,6 +104,18 @@ export async function GET(request: Request) {
     const curso = (alunoSnap?.data()?.curso as string | undefined) ?? evento.cursoRestrito?.[0];
     if (!curso) {
       return NextResponse.json({ erro: "Evento sem curso configurado." }, { status: 400 });
+    }
+
+    // Assinante com cursoRestrito só entra quando bate com o curso DESSE
+    // aluno (2026-12-09, pedido explícito do usuário — evento de TCC com
+    // Enfermagem + Biomedicina junto, Mariana assina um, Joana assina o
+    // outro). Quem não tem cursoRestrito (Roni, João...) entra sempre.
+    const assinantes: AssinanteCertificado[] = ((evento.assinantesCertificadoIds as string[] | undefined) ?? [])
+      .map((id) => ASSINANTES_CERTIFICADO.find((a) => a.id === id))
+      .filter((a): a is AssinanteCertificado => !!a)
+      .filter((a) => !a.cursoRestrito || a.cursoRestrito.includes(curso));
+    if (assinantes.length === 0) {
+      return NextResponse.json({ erro: "Evento sem assinantes configurados." }, { status: 400 });
     }
 
     const dataAssinatura = (trabalho.bancaData as string | undefined) ?? evento.dataRealizacao;
