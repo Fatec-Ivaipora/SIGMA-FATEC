@@ -42,4 +42,11 @@ export const ASSINANTES_CERTIFICADO: AssinanteCertificado[] = [
     nome: "Mariana Nunes dos Santos Sismeiro",
     cargo: "Coordenadora de Trabalho de Conclusão de Curso",
   },
+  // 2026-12-09, pedido explícito do usuário — mesmo cargo da Mariana acima
+  // (as duas assinam, sem substituir uma a outra).
+  {
+    id: "joana",
+    nome: "Joana Carolina Ostrowski Ramos",
+    cargo: "Coordenadora de Trabalho de Conclusão de Curso",
+  },
 ];

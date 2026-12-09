@@ -115,6 +115,12 @@ const IMAGEM_POR_ASSINANTE: Record<string, { data: Buffer; format: "jpg" | "png"
     ),
     format: "png",
   },
+  joana: {
+    data: fs.readFileSync(
+      path.join(process.cwd(), "public", "certificados", "assinatura-joana.png"),
+    ),
+    format: "png",
+  },
 };
 
 /** Logo padrão do cabeçalho (2026-10-19, pedido explícito do usuário — a
